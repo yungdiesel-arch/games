@@ -457,7 +457,7 @@ function cellCenter(c, r) {
   };
 }
 
-function burst(x, y, color, n, speed) {
+function burst(x, y, color, n, speed, kind) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = speed * (0.4 + Math.random());
@@ -465,11 +465,12 @@ function burst(x, y, color, n, speed) {
       x, y,
       vx: Math.cos(a) * sp,
       vy: Math.sin(a) * sp - speed * 0.3,
-      life: 0.35 + Math.random() * 0.3,
+      life: 0.4 + Math.random() * 0.35,
       age: 0,
       color,
-      s: 2 + Math.random() * 3.5,
-      g: 700,
+      s: 3 + Math.random() * 4,
+      g: kind === 'dust' ? 220 : 700,
+      kind: kind || 'dot',
     });
   }
   if (particles.length > 240) particles.splice(0, particles.length - 240);
@@ -486,7 +487,7 @@ function commit(cells, kind) {
     if (!t) continue;
     const xy = cellCenter(p.c, p.r);
     ghosts.push({ type: t.type, x: xy.x, y: xy.y + (t.yOff || 0), life: 0.22, max: 0.22 });
-    burst(xy.x, xy.y, COLORS[t.type], kind === 'bomb' ? 10 : 6, kind === 'bomb' ? 180 : 120);
+    burst(xy.x, xy.y, COLORS[t.type], kind === 'bomb' ? 12 : 8, kind === 'bomb' ? 180 : 120, 'spark');
   }
   const origin = cells[0];
   const oc = cellCenter(origin.c, origin.r);
@@ -773,7 +774,7 @@ function onEscape(rk) {
   rk.dead = true;
   escaped++;
   sfx.thud();
-  burst(rk.x, L.boardY + L.boardH - 6, rk.gold ? '#ffd56a' : '#aeb4bc', 5, 70);
+  burst(rk.x, L.boardY + L.boardH - 6, rk.gold ? '#ffd56a' : '#aeb4bc', 6, 80, 'dust');
 }
 
 function nudgeHoles() {
@@ -889,7 +890,7 @@ function update(dt) {
     if (beamFrac < 0.1) {
       for (const rk of rocks) {
         if (!rk.dead && rk.y < L.boardY) {
-          burst(rk.x, rk.y, rk.gold ? '#ffd56a' : '#c8ccd2', 4, 90);
+          burst(rk.x, rk.y, rk.gold ? '#ffd56a' : '#c8ccd2', 5, 90, 'dust');
           rk.dead = true;
         }
       }
@@ -985,6 +986,7 @@ function roundIn(g, x, y, w, h, r) {
 }
 
 function drawTileGraphic(g, size, type) {
+  if (window.Look) { Look.tile(g, size, type); return; }
   const s = size;
   g.clearRect(0, 0, s, s);
   g.save();
@@ -1208,11 +1210,12 @@ function bakeTiles() {
     rockSprites.push(c);
   }
   bakedKey = key;
+  if (window.Look) Look.bake(DPR);
 }
 
 function snakeRad() {
-  const tunnel = Math.max(36, L.ledgeY - L.tunnelTop - 4);
-  return clamp(tunnel * 0.2, 18, 38);
+  const tunnel = Math.max(48, L.ledgeY - L.tunnelTop - 6);
+  return clamp(tunnel * 0.3, 30, 64);
 }
 
 function snakePoint(dist) {
@@ -1251,6 +1254,39 @@ function headDist() {
 }
 
 function drawSnake(which) {
+  if (window.Look && Look.scale && Look.head) {
+    const hd = headDist();
+    const rad = snakeRad();
+    const n = 28;
+    const gap = rad * 0.58;
+    const pts = [];
+    for (let i = n - 1; i >= 0; i--) pts.push(snakePoint(hd - i * gap));
+    const ledgeCut = L.dropX - 6;
+    pts.forEach((p, i) => {
+      const past = p.x >= ledgeCut - 4 && p.y > L.ledgeY - 4;
+      if (which === 'tunnel' && past) return;
+      if (which === 'drop' && !past) return;
+      const u = i / (n - 1);
+      const s = rad * (1.35 + u * 0.85);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.a || 0);
+      ctx.drawImage(Look.scale, -s * 0.55, -s * 0.48, s * 1.1, s * 0.95);
+      ctx.restore();
+      if (i === n - 1) {
+        const tongue = (state === 'losing' || state === 'lost') && Math.sin(time * 10) > 0;
+        const head = tongue && Look.headTongue ? Look.headTongue : Look.head;
+        const hw = rad * 2.35;
+        const hh = rad * 1.45;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.a || 0);
+        ctx.drawImage(head, -hw * 0.2, -hh * 0.72, hw, hh);
+        ctx.restore();
+      }
+    });
+    return;
+  }
   const hd = headDist();
   const n = 16;
   const gap = snakeRad() * 1.15;
@@ -1327,6 +1363,10 @@ function drawSnakeHead(p, rad) {
 }
 
 function drawKing(footX, footY, h, pose) {
+  if (window.Look && Look.king && Look.king.strain) {
+    Look.blitKing(ctx, footX, footY, h, pose);
+    return;
+  }
   const s = h / 170;
   ctx.save();
   ctx.translate(footX, footY - (pose.hop || 0));
@@ -1490,6 +1530,18 @@ function drawKing(footX, footY, h, pose) {
 }
 
 function drawRock(rk) {
+  if (window.Look && Look.rocks && Look.rocks.length) {
+    const spr = rk.gold
+      ? Look.gold[(Math.floor(time * 7 + rk.seed) % Look.gold.length + Look.gold.length) % Look.gold.length]
+      : Look.rocks[(rk.seed >>> 0) % Look.rocks.length];
+    const d = Math.max(8, rk.r * 2.85);
+    ctx.save();
+    ctx.translate(rk.x, rk.y);
+    ctx.rotate(rk.rot * 0.2);
+    ctx.drawImage(spr, -d / 2, -d / 2, d, d);
+    ctx.restore();
+    return;
+  }
   const sprs = rockSprites;
   if (!sprs.length) return;
   const idx = rk.gold ? 4 + ((rk.seed >>> 0) % 2) : ((rk.seed >>> 0) % 4);
@@ -1541,29 +1593,17 @@ function drawMeter() {
 
 function drawBeam() {
   const x = beamX();
-  const y = L.meterY + 16;
-  const h = L.boardY - y;
-  const w = Math.max(16, L.cell * 0.36);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(x - 2, y + 4, w, h);
-  const g = ctx.createLinearGradient(x - w * 0.2, y, x + w, y);
-  g.addColorStop(0, '#f0c078');
-  g.addColorStop(0.4, '#d4893a');
-  g.addColorStop(1, '#8a4e16');
-  ctx.fillStyle = g;
-  rr(x - w * 0.15, y, w, h, 4);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(90,40,10,0.35)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(x + 2, y + 8 + i * (h / 4));
-    ctx.lineTo(x + w * 0.75, y + 14 + i * (h / 4));
-    ctx.stroke();
+  const y0 = L.meterY + 14;
+  const h = Math.max(8, L.boardY - y0);
+  const w = Math.max(18, L.cell * 0.38);
+  if (window.Look && Look.wood) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x + 3, y0 + 6, w, h);
+    ctx.drawImage(Look.wood, x - w * 0.08, y0, w, h);
+    ctx.fillStyle = '#f0c14a';
+    rr(x - w * 0.18, y0, w * 1.25, 8, 2); ctx.fill();
+    rr(x - w * 0.18, y0 + h - 8, w * 1.25, 8, 2); ctx.fill();
   }
-  ctx.fillStyle = '#f0c14a';
-  ctx.fillRect(x - w * 0.25, y, w * 1.15, 6);
-  ctx.fillRect(x - w * 0.25, y + h - 6, w * 1.15, 6);
 }
 
 function drawBoard() {
@@ -1582,11 +1622,16 @@ function drawBoard() {
     for (let c = 0; c < COLS; c++) {
       const x = L.boardX + c * L.cell;
       const y = L.boardY + r * L.cell;
-      ctx.fillStyle = '#d4d0da';
-      rr(x + 2, y + 2, L.cell - 4, L.cell - 4, 7);
+      const slot = ctx.createLinearGradient(x, y, x, y + L.cell);
+      slot.addColorStop(0, '#b7b1c0');
+      slot.addColorStop(0.2, '#f4f1f7');
+      slot.addColorStop(1, '#ddd8e4');
+      ctx.fillStyle = slot;
+      rr(x + 1.5, y + 1.5, L.cell - 3, L.cell - 3, L.cell * 0.22);
       ctx.fill();
-      ctx.fillStyle = 'rgba(80,70,90,0.16)';
-      ctx.fillRect(x + 4, y + L.cell - 7, L.cell - 8, 3);
+      ctx.fillStyle = 'rgba(50,40,60,0.18)';
+      rr(x + 4, y + 3, L.cell - 8, L.cell * 0.22, 6);
+      ctx.fill();
       const t = board[r][c];
       if (!t || !tileSprites[t.type]) continue;
       const pulse = hinted && hinted.has(r * COLS + c) ? 1 + Math.sin(time * 6 + c) * 0.045 : 1;
@@ -1681,6 +1726,13 @@ function ensureBackdrop() {
   wash.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = wash;
   g.fillRect(0, 0, L.w, L.h * 0.6);
+  const lintelH = Math.max(22, (L.ledgeY - L.tunnelTop) * 0.28);
+  bricksOn(g, L.side, L.tunnelTop, L.w - L.side * 2, lintelH, ['#c9965c', '#b07d42', '#8d5e30', '#6a4522', '#4a3018'], 20, 46);
+  const shade = g.createLinearGradient(0, L.tunnelTop + lintelH, 0, L.ledgeY);
+  shade.addColorStop(0, 'rgba(40,18,8,0.28)');
+  shade.addColorStop(1, 'rgba(40,18,8,0)');
+  g.fillStyle = shade;
+  g.fillRect(L.side, L.tunnelTop + lintelH, L.w - L.side * 2, Math.max(1, L.ledgeY - L.tunnelTop - lintelH));
   backdrop = c;
   backdropKey = key;
 }
@@ -1768,10 +1820,22 @@ function draw() {
     const a = 1 - p.age / p.life;
     if (!(a > 0) || !(p.s > 0)) continue;
     ctx.globalAlpha = Math.min(1, a);
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, Math.max(0.4, p.s * a), 0, 7);
-    ctx.fill();
+    if (p.kind === 'spark' && window.Look && Look.spark) {
+      const d = Math.max(6, p.s * a * 3.2);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.age * 6);
+      ctx.drawImage(Look.spark, -d / 2, -d / 2, d, d);
+      ctx.restore();
+    } else if (p.kind === 'dust' && window.Look && Look.dust) {
+      const d = Math.max(8, p.s * (1.2 + p.age * 4));
+      ctx.drawImage(Look.dust, p.x - d / 2, p.y - d / 2, d, d);
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.4, p.s * a), 0, 7);
+      ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -1785,6 +1849,12 @@ function draw() {
     ctx.fillText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
+
+  const vig = ctx.createRadialGradient(L.w / 2, L.h * 0.42, L.h * 0.2, L.w / 2, L.h * 0.5, L.h * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(18,8,2,0.38)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, L.w, L.h);
 
   const danger = state === 'play'
     ? clamp((snakeT - 0.68) / 0.32, 0, 1)
