@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2a1a12">
+<meta name="description" content="King's Gate — tap gems, drain the rocks, and shut the gate before the snake arrives.">
+<title>King's Gate</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23c47a32' width='32' height='32' rx='6'/%3E%3Cpath fill='%23f0c14a' d='M6 22 L9 10 L13 18 L16 8 L19 18 L23 10 L26 22Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="sat"></div>
+  <button id="mute" type="button" aria-label="Mute" aria-pressed="false"></button>
+  <div id="start" class="overlay">
+    <div class="top">
+      <h1>King's Gate</h1>
+      <p>Shut the gate before the snake arrives.</p>
+    </div>
+    <div class="card">
+      <p class="how"><b>Tap 3 or more</b> matching tiles. Rocks and gold fall through the gaps, and the King pushes the gate toward the green.</p>
+      <p class="how dim">A group of 4 clears the row. A group of 5 sets off a bomb. Chains keep falling.</p>
+      <button id="play" class="btn" type="button">Play</button>
+      <div id="dots"></div>
+      <a class="home" href="../">All games</a>
+    </div>
+  </div>
+  <div id="end" class="overlay hidden">
+    <div class="top">
+      <h2 id="end-title">The gate holds!</h2>
+      <p id="end-sub"></p>
+    </div>
+    <div class="card">
+      <button id="next" class="btn" type="button">Next level</button>
+      <button id="menu" class="btn secondary" type="button">Levels</button>
+    </div>
+  </div>
+  <div id="err"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
