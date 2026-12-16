@@ -90,6 +90,7 @@ cv.addEventListener('pointerdown', e => {
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   if (sc && sc.gameControls) {
     const L = touchLayout();
+    if (sc === TutorialScene && p.x > tutSkipRect().x && p.x < tutSkipRect().x + tutSkipRect().w && p.y > tutSkipRect().y && p.y < tutSkipRect().y + tutSkipRect().h) { IN.taps.push(p); return; }
     if (Math.hypot(p.x - L.pause.x, p.y - L.pause.y) < L.pause.r + 10) { IN.pressed.add('Escape'); return; }
     if (e.pointerType === 'touch') {
       if (Math.hypot(p.x - L.attack.x, p.y - L.attack.y) < L.attack.r + 30) { IN.actions.push({ type: 'attack', t: e.timeStamp }); IN.btnDown.attack = e.pointerId; return; }

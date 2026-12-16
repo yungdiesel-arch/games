@@ -9,14 +9,14 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 function makeRun(tutorial = false) {
   const kit = DATA.kits.find(k => k.id === save.kit && save.kits[k.id]) || DATA.kits[0];
-  const maxHp = 5 + save.meta.heart;
+  const maxHp = 7 + save.meta.heart;
   return { tutorial, district: 0, room: 0, roomTypes: ['combat', 'combat', 'elite', 'combat', 'boss'], hp: maxHp, maxHp,
     samples: tutorial ? [] : kit.start.slice(), mixes: [], dmgMul: 1, timing: 0, vinyl: 0, kills: 0, score: 0, maxCombo: 0,
     rerolls: save.meta.reroll, secondUsed: false, kit: kit.id, pendingTapes: [], startedAt: Date.now() };
 }
 function windows() {
   const assist = save.settings.assist, bonus = save.meta.metro * 0.01 + (RUN ? RUN.timing : 0);
-  return { perfect: (assist ? 0.075 : 0.05) + bonus * 0.6, good: (assist ? 0.16 : 0.11) + bonus };
+  return { perfect: (assist ? 0.14 : 0.11) + bonus * 0.6, good: (assist ? 0.25 : 0.21) + bonus };
 }
 function judge(t) {
   const b = SND.beatAt(t), n = Math.round(b), err = (b - n) * SND.spb(), w = windows(), ae = Math.abs(err);
@@ -28,9 +28,9 @@ const ETYPES = {
   charger: { r: 21, hp: 8,  vinyl: 2, score: 25 },
   tank:    { r: 30, hp: 18, vinyl: 4, score: 40 },
   dummy:   { r: 26, hp: 1e9, vinyl: 0, score: 0 },
-  gatekeeper: { r: 64, hp: 230, vinyl: 40, score: 1000, boss: true },
-  siren:      { r: 52, hp: 360, vinyl: 50, score: 1500, boss: true },
-  conductor:  { r: 46, hp: 500, vinyl: 70, score: 2500, boss: true },
+  gatekeeper: { r: 64, hp: 150, vinyl: 40, score: 1000, boss: true },
+  siren:      { r: 52, hp: 320, vinyl: 50, score: 1500, boss: true },
+  conductor:  { r: 46, hp: 440, vinyl: 70, score: 2500, boss: true },
 };
 
 function makeWorld(aw, ah, mode, pal) {
@@ -52,7 +52,7 @@ function comboMul(p) { return 1 + Math.min(p.combo, 24) * 0.04; }
 
 function makeEnemy(w, type, x, y, elite = false) {
   const T = ETYPES[type], d = RUN ? RUN.district : 0;
-  let hp = T.hp * (T.boss ? 1 : (1 + 0.45 * d)); if (elite) hp *= 5;
+  let hp = T.hp * (T.boss ? 1 : (1 + 0.45 * d)); if (elite) hp *= (d === 0 ? 3 : 4);
   const e = { type, x, y, r: T.r * (elite ? 1.7 : 1), hp, maxHp: hp, elite, boss: !!T.boss, bc: 0, off: randi(0, 3), kx: 0, ky: 0, flash: 0, hop: null, charge: null,
     tele: false, aim: 0, move: null, root: 0, spin: 0, alive: true, pop: 0.35, arpCd: 0, trailCd: 0, slow: 0, d, wob: rand(0, 6) };
   w.enemies.push(e);
@@ -83,17 +83,17 @@ function attack(w, t) {
   if (k !== 'miss' && J.beat === p.lastCredit) k = 'double';
   if (k === 'perfect' || k === 'good') { p.lastCredit = J.beat; comboAdd(w); } else if (k === 'miss') comboBreak(w);
   const aim = aimAngle(w); p.aim = aim; p.face = aim; p.atkAnim = 0.16; p.atkKind = k; p.atkCd = 0.11;
-  const mult = k === 'perfect' ? 1.7 : k === 'good' ? 1 : 0.45;
+  const mult = k === 'perfect' ? 1.7 : k === 'good' ? 1.1 : 0.85;
   const dmg = BASE_DMG * mult * comboMul(p) * (RUN ? RUN.dmgMul : 1);
-  const R = k === 'perfect' ? 122 : k === 'good' ? 104 : 82, arc = k === 'perfect' ? 2.5 : 2.1;
+  const R = k === 'perfect' ? 122 : k === 'good' ? 112 : 104, arc = k === 'perfect' ? 2.5 : 2.3;
   const col = k === 'perfect' ? '#ffd23d' : k === 'good' ? w.pal.a : '#8a8aa0';
-  slashHit(w, p.x, p.y, aim, R, arc, dmg, k);
+  const hits = slashHit(w, p.x, p.y, aim, R, arc, dmg, k);
   FX.slashes.push({ x: p.x, y: p.y, a: aim, r: R * 0.72, arc, width: k === 'perfect' ? 18 : 12, life: 0.2, max: 0.2, color: col });
   if (k === 'perfect') { floatText(p.x, p.y - 46, 'PERFECT', '#ffd23d', 22, 0.7, -70, 'judge'); SND.sfx('perfect'); w.stop = Math.max(w.stop, 0.035); addShake(w, 4); ringFx(p.x, p.y, p.r, 70, 0.3, '#ffd23d', 4); }
   else if (k === 'good') { floatText(p.x, p.y - 46, 'GOOD', '#3dd8ff', 19, 0.7, -70, 'judge'); SND.sfx('good'); }
-  else if (k === 'miss') { floatText(p.x, p.y - 46, 'OFF-BEAT', '#8a8aa0', 15, 0.7, -70, 'judge'); SND.sfx('miss'); }
+  else if (k === 'miss') { floatText(p.x, p.y - 46, 'HIT', '#cfd8ff', 17, 0.7, -70, 'judge'); SND.sfx('miss'); }
   w.lastJudge = { k, t: performance.now(), err: J.err };
-  if (w.tut) tutEvent(w, 'attack', k);
+  if (w.tut) tutEvent(w, 'attack', k, hits);
   if (has('hats')) w.echoes.push({ t: 0.1, x: p.x, y: p.y, aim, R, arc, dmg: dmg * 0.5 });
   if (has('snare') && (k === 'perfect' || k === 'good') && mod(J.beat, 4) % 2 === 1) {
     w.pbullets.push({ x: p.x, y: p.y, vx: Math.cos(aim) * 720, vy: Math.sin(aim) * 720, r: 24, dmg: BASE_DMG * 2.2 * RUN.dmgMul, life: 0.65, hit: new Set(), color: '#ffb347', kind: 'snare', a: aim });
@@ -160,7 +160,7 @@ function killEnemy(w, e) {
     RUN.kills++; RUN.score += Math.round(T.score * comboMul(w.p));
     const n = e.boss ? T.vinyl : e.elite ? 12 : T.vinyl;
     for (let i = 0; i < n; i++) { const a = rand(0, 6.28), v = rand(80, 260); w.pickups.push({ kind: 'vinyl', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0 }); }
-    if (!e.boss && !e.elite && Math.random() < 0.05 && w.p.hp < w.p.maxHp) w.pickups.push({ kind: 'heart', x: e.x, y: e.y, vx: 0, vy: 0, t: 0 });
+    if (!e.boss && !e.elite && Math.random() < (RUN.district === 0 ? 0.16 : 0.08) && w.p.hp < w.p.maxHp) w.pickups.push({ kind: 'heart', x: e.x, y: e.y, vx: 0, vy: 0, t: 0 });
     if (e.elite) { const tid = { tank: 't2', charger: 't4', static: 't6' }[e.type]; if (tid && !save.tapes.includes(tid)) w.pickups.push({ kind: 'tape', id: tid, x: e.x, y: e.y, vx: 0, vy: 0, t: 0 }); }
   }
   if (e.boss) {
@@ -201,9 +201,10 @@ function genWaves(d, roomIdx, type) {
   const pools = [['hush', 'hush', 'hush', 'static', 'static'].concat(roomIdx >= 1 ? ['tank'] : []), ['hush', 'hush', 'static', 'charger', 'charger', 'tank'], ['hush', 'static', 'static', 'charger', 'charger', 'tank']];
   const pool = pools[d];
   const mk = budget => { const list = []; let b = budget, guard = 0; while (b > 0 && guard++ < 40) { const t = pick(pool); if (COST[t] > b && b < 4) { if (b >= 1) { list.push({ type: 'hush' }); b -= 1; } continue; } if (COST[t] > b) continue; list.push({ type: t }); b -= COST[t]; } return list; };
-  if (type === 'elite') { const et = DATA.districts[d].elite; return [[{ type: et, elite: true }].concat(mk(2 + d)), mk(4 + d * 2)]; }
-  const nW = roomIdx === 0 && d === 0 ? 2 : 3, waves = [];
-  for (let i = 0; i < nW; i++) waves.push(mk(Math.round((d === 0 && roomIdx === 0 ? 3 : 4) + d * 2.5 + roomIdx * 0.8 + i * 1.2)));
+  if (type === 'elite') { const et = DATA.districts[d].elite; if (d === 0) return [[{ type: et, elite: true }, { type: 'hush' }]]; return [[{ type: et, elite: true }].concat(mk(2 + d)), mk(4 + d * 2)]; }
+  if (d === 0 && type !== 'elite') { const budget = [[2, 2], [3, 3], [3, 4], [3, 4]][Math.min(roomIdx, 3)]; return budget.map(b => { const l = []; for (let i = 0; i < b; i++) l.push({ type: (roomIdx >= 1 && i === b - 1 && b >= 3) ? (roomIdx >= 3 ? 'tank' : 'static') : (roomIdx >= 1 && i === 1 ? 'static' : 'hush') }); return l; }); }
+  const nW = 3, waves = [];
+  for (let i = 0; i < nW; i++) waves.push(mk(Math.round(4 + d * 2.5 + roomIdx * 0.8 + i * 1.2)));
   return waves;
 }
 function spawnList(w, list, beats = 2) {
@@ -283,7 +284,7 @@ function onBeat(w, b) {
 const BEH = {
   dummy: { beat() {}, update() {} },
   hush: {
-    beat(w, e) { const a = angTo(e, w.p) + rand(-0.25, 0.25), d = 56 + e.d * 12; e.hop = { fx: e.x, fy: e.y, tx: e.x + Math.cos(a) * d, ty: e.y + Math.sin(a) * d, t: 0, dur: 0.17 }; },
+    beat(w, e) { if (e.d === 0 && mod(e.bc, 2) === 1) return; const a = angTo(e, w.p) + rand(-0.25, 0.25), d = e.d === 0 ? 40 : 56 + e.d * 12; e.hop = { fx: e.x, fy: e.y, tx: e.x + Math.cos(a) * d, ty: e.y + Math.sin(a) * d, t: 0, dur: 0.17 }; },
     update(w, e, dt) { if (e.hop) { e.hop.t += dt; const t = Math.min(1, e.hop.t / e.hop.dur), k = easeOut(t); e.x = lerp(e.hop.fx, e.hop.tx, k); e.y = lerp(e.hop.fy, e.hop.ty, k); if (t >= 1) e.hop = null; } }
   },
   static: {
@@ -298,7 +299,7 @@ const BEH = {
       }
       if (c === 0) { const a = angTo(w.p, e) + rand(-0.9, 0.9), r = rand(260, 380); e.move = { x: clamp(w.p.x + Math.cos(a) * r, 60, w.aw - 60), y: clamp(w.p.y + Math.sin(a) * r, 60, w.ah - 60) }; }
       if (c === 2) { e.tele = true; e.aim = angTo(e, w.p); }
-      if (c === 3) { e.tele = false; const n = d === 0 ? 3 : 5; for (let i = 0; i < n; i++) shoot(w, e.x, e.y, e.aim + (i - (n - 1) / 2) * 0.24, 200 + d * 25); SND.sfx('shoot'); if (d === 2) ring(w, e, 8, 140, rand(0, 1), 8); }
+      if (c === 3) { e.tele = false; const n = d === 0 ? 3 : 5; for (let i = 0; i < n; i++) shoot(w, e.x, e.y, e.aim + (i - (n - 1) / 2) * 0.24, d === 0 ? 165 : 200 + d * 25); SND.sfx('shoot'); if (d === 2) ring(w, e, 8, 140, rand(0, 1), 8); }
     },
     update(w, e, dt) { if (e.move) { const a = Math.atan2(e.move.y - e.y, e.move.x - e.x), dd = Math.hypot(e.move.y - e.y, e.move.x - e.x); const s = Math.min(dd, (e.elite ? 90 : 130) * dt); e.x += Math.cos(a) * s; e.y += Math.sin(a) * s; } if (e.tele && !e.elite) e.aim = lerpAngle(e.aim, angTo(e, w.p), dt * 2); }
   },
@@ -321,7 +322,7 @@ const BEH = {
   tank: {
     beat(w, e) {
       const c = mod(e.bc + e.off, 4);
-      if (c === 2) { e.root = 2; const R = e.elite ? 210 : 150; hzCircle(w, e.x, e.y, R, 2, { color: w.pal.enemy, onFire: e.elite ? (w2) => ring(w2, e, 14, 170, rand(0, 1)) : null }); }
+      if (c === 2) { e.root = 2; const R = e.elite ? 190 : 150; hzCircle(w, e.x, e.y, R, 2, { color: w.pal.enemy, onFire: e.elite ? (w2) => ring(w2, e, 12, 150, rand(0, 1)) : null }); }
       if (e.elite && mod(e.bc, 8) === 5) summon(w, 'hush', 2, e);
     },
     update(w, e, dt) { if (e.root > 0) return; const a = angTo(e, w.p), s = (e.elite ? 45 : 58) * dt; e.x += Math.cos(a) * s; e.y += Math.sin(a) * s; }
@@ -329,10 +330,10 @@ const BEH = {
   gatekeeper: {
     beat(w, e) {
       const b = e.bc - 2; if (b < 0) return; const c = mod(b, 16), p2 = e.hp < e.maxHp * 0.5;
-      if (c <= 5) { e.spin += 0.24 * (p2 && c % 2 ? -1.6 : 1); ring(w, e, p2 ? 14 : 10, p2 ? 190 : 165, e.spin, 10); }
-      if (c === 6 || c === 7 || (p2 && c === 8)) hzCircle(w, w.p.x + w.p.vx * 0.3, w.p.y + w.p.vy * 0.3, 115, 2, { color: w.pal.enemy });
-      if (c === 10) summon(w, 'hush', p2 ? 3 : 2, e);
-      if (c >= 12 && c <= 14) spread(w, e, p2 ? 5 : 3, 0.22, 235, 11);
+      if (c <= 5) { e.spin += 0.24 * (p2 && c % 2 ? -1.6 : 1); ring(w, e, p2 ? 10 : 8, p2 ? 165 : 140, e.spin, 10); }
+      if (c === 6 || c === 7 || (p2 && c === 8)) hzCircle(w, w.p.x + w.p.vx * 0.3, w.p.y + w.p.vy * 0.3, 100, 2, { color: w.pal.enemy });
+      if (c === 10) summon(w, 'hush', p2 ? 2 : 1, e);
+      if (c >= 12 && c <= 14) spread(w, e, p2 ? 5 : 3, 0.22, 200, 11);
       if (c === 0) e.move = { x: rand(w.aw * 0.25, w.aw * 0.75), y: rand(w.ah * 0.22, w.ah * 0.5) };
     },
     update(w, e, dt) { e.spinVis = (e.spinVis || 0) + dt * 0.8; if (e.move) { e.x = lerp(e.x, e.move.x, dt * 0.8); e.y = lerp(e.y, e.move.y, dt * 0.8); } }

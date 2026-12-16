@@ -41,7 +41,8 @@ const TitleScene = { name: 'title', menu: new Menu(),
     m.add({ x, y: 430, w: bw, h: 64, label: save.introSeen ? 'CONTINUE' : 'NEW GAME', act: () => fadeTo(() => {
       if (!save.introSeen) { setScene(HubScene); pushScene(TapeScene('t1', () => { save.introSeen = true; unlockTape('t1'); persist(); if (!save.tutorialDone) startTutorial(); })); }
       else setScene(HubScene); }) });
-    m.add({ x, y: 508, w: bw, h: 56, label: 'SETTINGS', size: 22, act: () => pushScene(SettingsScene()) });
+    m.add({ x, y: 504, w: (bw - 12) / 2, h: 56, label: 'HOW TO PLAY', size: 17, act: () => pushScene(HowToScene()) });
+    m.add({ x: x + (bw + 12) / 2, y: 504, w: (bw - 12) / 2, h: 56, label: 'SETTINGS', size: 20, act: () => pushScene(SettingsScene()) });
     m.handle();
   },
   draw() {
@@ -55,6 +56,32 @@ const TitleScene = { name: 'title', menu: new Menu(),
     text('v1.0', UW - 20, 700, 16, 'rgba(255,255,255,0.35)', 'right', FONT_D, 600);
   } };
 
+// ---------- HOW TO PLAY ----------
+function HowToScene() {
+  return { name: 'howto', overlay: true, menu: new Menu(),
+    update() { const m = this.menu; m.begin(); m.add({ x: UW / 2 - 150, y: 612, w: 300, h: 54, label: 'GOT IT', size: 22, act: () => popScene() }); m.handle(); if (backPressed()) popScene(); },
+    draw() {
+      dim(0.86);
+      const pw = Math.min(1040, UW - 60), px = UW / 2 - pw / 2;
+      panel(px, 40, pw, 552, '#3dd8ff', 0.92);
+      glowText('HOW TO PLAY', UW / 2, 82, 36, '#3dd8ff');
+      const T = IN.touch;
+      const rows = [
+        ['1', 'WALK', T ? 'Drag your thumb on the LEFT side of the screen.' : 'Use WASD or the arrow keys.', '#3dd8ff'],
+        ['2', 'HIT', T ? 'Tap the pink HIT button to swing at nearby enemies.' : 'Press J, Space, or click to swing at nearby enemies.', '#ff3d9a'],
+        ['3', 'TIME IT FOR A BONUS', 'A ring closes on you every beat. Hit when it is close (NOW!) for bonus damage and combo. Missing the beat still hurts enemies.', '#ffd23d'],
+        ['4', 'DASH', T ? 'Tap DASH to zip away and dodge bullets and attacks.' : 'Press K, Shift, or right-click to zip away and dodge.', '#3dffb5'],
+        ['5', 'BUILD YOUR BEAT', 'After each room, pick a sample. It adds sound to the music and gives you a power.', '#ff6bf0'],
+      ];
+      rows.forEach((r, i) => { const y = 140 + i * 90;
+        ctx.save(); ctx.fillStyle = hexA(r[3], 0.2); ctx.strokeStyle = r[3]; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px + 58, y + 16, 26, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+        text(r[0], px + 58, y + 17, 26, '#fff', 'center', FONT_D, 800);
+        text(r[1], px + 104, y, 22, r[3], 'left', FONT_D, 800);
+        wrap(r[2], pw - 140, 24).slice(0, 2).forEach((l, k) => text(l, px + 104, y + 32 + k * 27, 24, '#fff', 'left'));
+      });
+      this.menu.draw('#3dd8ff');
+    } };
+}
 // ---------- TAPE (story voice memos) ----------
 function TapeScene(id, onDone) {
   const T = DATA.tapes.find(t => t.id === id);
@@ -271,24 +298,28 @@ function CalibScene() {
 }
 
 // ---------- TUTORIAL ----------
+const TUT_GOAL = { 1: 4, 2: 2 };
 const TUT_STEPS = [
-  { t: 'MOVE', s: () => IN.touch ? 'Drag the left side of the screen to move.' : 'Move with WASD or the arrow keys.' },
-  { t: 'HIT ON THE BEAT', s: () => (IN.touch ? 'Tap ATTACK' : 'Press J or Space') + ' as the ring closes on you. Land 6 on-beat hits on the speakers.' },
-  { t: 'DASH ON THE BEAT', s: () => (IN.touch ? 'Tap DASH' : 'Press K or Shift') + ' on the beat. On-beat dashes go further and make you untouchable. Do 3.' },
-  { t: 'READ THE RHYTHM', s: () => 'Quietus units move on the beat too. Shapes flash before they strike. Clear them out.' },
-  { t: 'YOU GOT IT', s: () => "Stay on time. Build your beat. Free the city." },
+  { t: 'WALK', s: () => IN.touch ? 'Put your thumb on the LEFT side of the screen and drag to walk.' : 'Press W A S D or the arrow keys to walk around.' },
+  { t: 'HIT THE SPEAKERS', s: () => IN.touch ? 'Walk up to a speaker. Tap the HIT button: 4 hits. Hitting when NOW! flashes is a bonus.' : 'Walk up to a speaker. Press J or Space to hit it: 4 hits. Hitting when NOW! flashes is a bonus.' },
+  { t: 'DASH', s: () => IN.touch ? 'Tap the DASH button to dash away fast: 2 dashes. Dashing when NOW! flashes goes further.' : 'Press K or Shift to dash away fast: 2 dashes. Dashing when NOW! flashes goes further.' },
+  { t: 'FIGHT', s: () => IN.touch ? 'Now beat the red shapes! Walk close and tap HIT. Move away when a shape flashes.' : 'Now beat the red shapes! Walk close and press J or Space. Move away when a shape flashes.' },
+  { t: 'YOU GOT IT', s: () => "That's it! Walk, hit, dash. Now go free the city." },
 ];
+function tutSkipRect() { return { x: UW - 250, y: 22, w: 156, h: 48 }; }
+function skipPractice() { save.tutorialDone = true; persist(); RUN = null; fadeTo(() => setScene(HubScene)); }
 function startTutorial() {
   RUN = makeRun(true);
   setMusic('tut');
   WORLD = makeWorld(1100, 680, 'tut', DATA.districts[0].pal);
-  WORLD.tut = { step: 0, count: 0, t: 0 };
+  WORLD.tut = { step: 0, count: 0, t: 0, lastB: -1, nowT: 0, advT: 0 };
   setScene(TutorialScene);
 }
-function tutEvent(w, ev, k) {
+function tutEvent(w, ev, k, hits) {
   const T = w.tut; if (!T) return;
-  if (T.step === 1 && ev === 'attack' && (k === 'perfect' || k === 'good')) { T.count++; if (T.count >= 6) tutNext(w); }
-  if (T.step === 2 && ev === 'dash' && (k === 'perfect' || k === 'good')) { T.count++; if (T.count >= 3) tutNext(w); }
+  if (T.step === 1 && ev === 'attack' && hits > 0) { T.count += hits; if (T.count >= TUT_GOAL[1]) tutNext(w); }
+  else if (T.step === 1 && ev === 'attack' && hits === 0) { T.missT = 2; }
+  if (T.step === 2 && ev === 'dash') { T.count++; if (T.count >= TUT_GOAL[2]) tutNext(w); }
 }
 function tutNext(w) {
   const T = w.tut; T.step++; T.count = 0; T.t = 0; SND.sfx('clear'); ringFx(w.p.x, w.p.y, 10, 300, 0.6, '#3dffb5', 6);
@@ -305,16 +336,39 @@ const TutorialScene = { name: 'tutorial', gameControls: true,
   resume() { if (WORLD) WORLD.lastBeat = Math.floor(SND.beat()); },
   update(dt) {
     if (isPressed('Escape', 'KeyP')) { pushScene(PauseScene(true)); return; }
-    WORLD.tut.t += dt; if (GOD) WORLD.p.iframe = 1; updateWorld(WORLD, dt);
+    const T0 = WORLD.tut; T0.t += dt;
+    for (const tp of IN.taps) { const r = tutSkipRect(); if (tp.x > r.x && tp.x < r.x + r.w && tp.y > r.y && tp.y < r.y + r.h) { skipPractice(); return; } }
+    if (T0.step < 4 && T0.t > 30) { T0.advT = 2.2; tutNext(WORLD); }
+    if (T0.advT > 0) T0.advT -= dt;
+    if (T0.missT > 0) T0.missT -= dt;
+    { const b = Math.floor(SND.beat()); if (b !== T0.lastB) { T0.lastB = b; T0.nowT = 0.28; } if (T0.nowT > 0) T0.nowT -= dt; }
+    if (GOD) WORLD.p.iframe = 1; updateWorld(WORLD, dt);
   },
   draw() {
     drawWorld(WORLD); bloom(0.6); ctx.setTransform(1, 0, 0, 1, 0, 0); vignette(0.5); drawHUD(WORLD);
-    const T = WORLD.tut, st = TUT_STEPS[T.step];
-    const pw = Math.min(860, UW - 360), px = UW / 2 - pw / 2;
-    panel(px, 18, pw, 100, '#3dffb5', 0.82);
-    text('PRACTICE ' + (Math.min(T.step + 1, 4)) + '/4 · ' + st.t, px + 24, 44, 22, '#3dffb5', 'left', FONT_D, 800);
-    wrap(st.s(), pw - 48, 23).slice(0, 2).forEach((l, i) => text(l, px + 24, 76 + i * 27, 23, '#fff', 'left'));
-    if (T.step === 1 || T.step === 2) text(T.count + ' / ' + (T.step === 1 ? 6 : 3), px + pw - 24, 44, 26, '#ffd23d', 'right', FONT_D, 800);
+    const T = WORLD.tut, st = TUT_STEPS[T.step], w = WORLD, p = w.p;
+    const pw = Math.min(820, UW - 420), px = UW / 2 - pw / 2;
+    const lines = wrap(st.s(), pw - 48, 24).slice(0, 3), ph = 52 + lines.length * 29;
+    panel(px, 14, pw, ph, '#3dffb5', 0.88);
+    text('PRACTICE ' + (Math.min(T.step + 1, 4)) + '/4 · ' + st.t, px + 24, 38, 21, '#3dffb5', 'left', FONT_D, 800);
+    lines.forEach((l, i) => text(l, px + 24, 70 + i * 29, 24, '#fff', 'left'));
+    if (T.step === 1 || T.step === 2) text(Math.min(T.count, TUT_GOAL[T.step]) + ' / ' + TUT_GOAL[T.step], px + pw - 24, 38, 26, '#ffd23d', 'right', FONT_D, 800);
+    const sr = tutSkipRect(); rr(ctx, sr.x, sr.y, sr.w, sr.h, 12); ctx.fillStyle = 'rgba(10,6,24,0.85)'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd23d'; ctx.stroke();
+    text('SKIP PRACTICE', sr.x + sr.w / 2, sr.y + sr.h / 2, 17, '#ffd23d', 'center', FONT_D, 800);
+    if (T.advT > 0) text('Moving on to the next step!', UW / 2, 14 + ph + 26, 20, '#ffd23d', 'center', FONT_D, 700);
+    const cs = H / (w.viewH || 540); ctx.save(); ctx.setTransform(cs, 0, 0, cs, W / 2 - w.cam.x * cs, H / 2 - w.cam.y * cs);
+    if (T.step >= 1 && T.step <= 3) {
+      const on = T.nowT > 0, sc = on ? 1 + T.nowT * 0.6 : 1;
+      ctx.save(); ctx.globalAlpha = on ? 1 : 0.4; ctx.translate(p.x, p.y - 118); ctx.scale(sc, sc); ctx.font = '900 34px ' + FONT_D; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(on ? 'NOW!' : '\u00b7 \u00b7 \u00b7', 0, 0); ctx.fillStyle = on ? '#ffe14d' : '#ffffff'; if (on) { ctx.shadowColor = '#ffd23d'; ctx.shadowBlur = 26; } ctx.fillText(on ? 'NOW!' : '\u00b7 \u00b7 \u00b7', 0, 0); ctx.restore();
+    }
+    if (T.step === 1 || T.step === 3) {
+      for (const e of w.enemies) { if (e.pop > 0.2) continue; const bob = Math.sin(gtime * 6) * 6, ay = e.y - e.r - 34 + bob; ctx.save(); ctx.translate(e.x, ay); ctx.fillStyle = '#3dffb5'; ctx.shadowColor = '#3dffb5'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(-16, -8); ctx.lineTo(-6, -8); ctx.lineTo(-6, -22); ctx.lineTo(6, -22); ctx.lineTo(6, -8); ctx.lineTo(16, -8); ctx.closePath(); ctx.fill(); ctx.restore();
+        ctx.font = '800 15px ' + FONT_D; ctx.textAlign = 'center'; ctx.fillStyle = '#3dffb5'; ctx.fillText('TARGET', e.x, ay - 34); }
+      let best = null, bd = 1e9; for (const e of w.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd) { bd = d; best = e; } }
+      if (best && bd > 150) { const a = angTo(p, best); ctx.save(); ctx.strokeStyle = 'rgba(61,255,181,0.7)'; ctx.lineWidth = 4; ctx.setLineDash([10, 12]); ctx.lineDashOffset = -gtime * 40; ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 40); ctx.lineTo(best.x - Math.cos(a) * (best.r + 10), best.y - Math.sin(a) * (best.r + 10)); ctx.stroke(); ctx.restore(); }
+      if (T.missT > 0) { ctx.font = '700 18px ' + FONT_B; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('Get closer to the speaker!', p.x, p.y + 62); }
+    }
+    ctx.restore();
   } };
 
 // ---------- RUN ----------
@@ -331,6 +385,7 @@ function startRoom(first = false) {
   const d = RUN.district, D = DATA.districts[d], type = RUN.roomTypes[RUN.room];
   const size = type === 'boss' ? [1400, 860] : type === 'elite' ? [1400, 840] : (d === 0 && RUN.room === 0 ? [1250, 760] : [1500, 880]);
   WORLD = makeWorld(size[0], size[1], type, D.pal);
+  if (d === 0 && type === 'boss') RUN.hp = Math.max(RUN.hp, Math.min(RUN.maxHp, 5)); // breather before the first boss
   WORLD.waves = type === 'boss' ? [] : genWaves(d, RUN.room, type);
   WORLD.muffleBase = type === 'combat' ? 2200 : 18000;
   SND.setMuffle(type === 'combat' ? 2200 : 18000, 0.3);
@@ -356,8 +411,9 @@ function recordBest() {
 }
 function playTapes(ids, then) { if (!ids.length) return then(); const id = ids.shift(); pushScene(TapeScene(id, () => playTapes(ids, then))); }
 function afterRoom() {
-  RUN.hp = WORLD.p.hp; RUN.maxHp = WORLD.p.maxHp; recordBest();
   const type = RUN.roomTypes[RUN.room];
+  if ((type === 'elite' || RUN.district === 0) && WORLD.p.hp < WORLD.p.maxHp) { WORLD.p.hp++; }
+  RUN.hp = WORLD.p.hp; RUN.maxHp = WORLD.p.maxHp; recordBest();
   playTapes(RUN.pendingTapes.splice(0), () => {
     if (type === 'boss') districtDone();
     else pushScene(UpgradeScene(() => { RUN.room++; fadeTo(() => startRoom()); }));
