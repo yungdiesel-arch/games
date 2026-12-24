@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest Cribbage</title>
+<style>
+:root{
+  --ink:#f4ecd2; --moss:#6f9a4a; --moss2:#4d7336; --pine:#10261a; --pine2:#173826; --bark:#3a2412; --gold:#e8bd55; --gold2:#b98a2c;
+  --lantern:#ffb347; --me:#f2b134; --cpu:#58c3b6; --card:#fbf6e6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:Georgia,'Palatino Linotype',Palatino,'Times New Roman',serif; color:var(--ink);
+  background:
+    radial-gradient(ellipse 60% 40% at 8% 0%, rgba(255,176,70,.30), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 92% 0%, rgba(255,176,70,.26), transparent 70%),
+    radial-gradient(ellipse 90% 60% at 50% 105%, rgba(10,30,15,.9), transparent 70%),
+    repeating-linear-gradient(100deg, rgba(255,255,255,.012) 0 3px, rgba(0,0,0,.02) 3px 9px),
+    linear-gradient(180deg,#0d2418 0%,#123222 45%,#0a1d12 100%);
+  background-attachment:fixed;
+}
+svg{display:block}
+button{font-family:inherit}
+#wrap{max-width:1500px;margin:0 auto;padding:10px 16px 20px;position:relative}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:14px;padding:6px 8px 10px;position:relative}
+header h1{margin:0;font-size:30px;letter-spacing:2px;font-weight:bold;color:#f6e3a6;text-shadow:0 2px 0 #3a2210,0 0 18px rgba(255,170,60,.45);display:flex;align-items:center;gap:10px}
+header h1 small{font-size:13px;letter-spacing:3px;color:#cdbb80;font-weight:normal;text-transform:uppercase;display:block;margin-top:-2px}
+header .sp{flex:1}
+.lantern{width:34px;height:60px;flex:none;filter:drop-shadow(0 0 14px rgba(255,170,60,.8))}
+.lantern .flame{animation:flick 2.6s infinite ease-in-out;transform-origin:50% 60%}
+@keyframes flick{0%,100%{opacity:.95;transform:scale(1)}30%{opacity:.75;transform:scale(.94,1.05)}60%{opacity:1;transform:scale(1.04,.97)}80%{opacity:.82}}
+.btn{cursor:pointer;border:1px solid #1c0f05;border-radius:10px;padding:9px 16px;font-size:16px;font-weight:bold;color:#fbeecb;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 2px,transparent 2px 8px),linear-gradient(180deg,#8b5a2b,#5e3a1a);
+  box-shadow:inset 0 1px 0 rgba(255,225,160,.35),0 3px 0 #2c1808,0 6px 12px rgba(0,0,0,.4);text-shadow:0 1px 1px rgba(0,0,0,.6)}
+.btn:hover{filter:brightness(1.12)} .btn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,225,160,.35),0 1px 0 #2c1808}
+.btn.primary{background:linear-gradient(180deg,#8fbf55,#4b7d2c);border-color:#17300b;color:#10240a;text-shadow:0 1px 0 rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 0 #20431a,0 0 22px rgba(160,230,90,.35),0 6px 12px rgba(0,0,0,.4)}
+.btn.big{font-size:20px;padding:12px 26px}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.6);box-shadow:0 3px 0 #2c1808}
+.btn:focus-visible,[tabindex]:focus-visible{outline:3px solid #fff3b0;outline-offset:2px}
+
+/* ---------- layout ---------- */
+#layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:start}
+#left{min-width:0;display:flex;flex-direction:column;gap:12px}
+aside{display:flex;flex-direction:column;gap:12px;position:sticky;top:10px}
+
+/* ---------- status strip ---------- */
+#status{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+.score{display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:14px;border:2px solid rgba(0,0,0,.5);
+  background:linear-gradient(180deg,rgba(20,50,30,.9),rgba(10,30,18,.95));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),0 4px 14px rgba(0,0,0,.4)}
+.score.me{border-color:#8a6613}.score.cpu{border-color:#1f6b63;flex-direction:row-reverse;text-align:right}
+.score .peg-i{width:24px;height:24px;border-radius:50%;flex:none;box-shadow:inset -3px -3px 5px rgba(0,0,0,.4),0 0 10px currentColor}
+.score.me .peg-i{background:radial-gradient(circle at 35% 30%,#fff2b8,#f2b134 45%,#9a5a07);color:rgba(242,177,52,.7)}
+.score.cpu .peg-i{background:radial-gradient(circle at 35% 30%,#e6fffb,#58c3b6 45%,#14625b);color:rgba(88,195,182,.7)}
+.score .nm2{font-size:15px;letter-spacing:1px;text-transform:uppercase;color:#d9ceaa}
+.score .num{font-size:44px;font-weight:bold;line-height:1;min-width:64px;font-variant-numeric:tabular-nums}
+.score.me .num{color:var(--me);text-shadow:0 0 16px rgba(242,177,52,.45)}.score.cpu .num{color:var(--cpu);text-shadow:0 0 16px rgba(88,195,182,.4)}
+.score .num.bump{animation:bump .6s}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.35)}100%{transform:scale(1)}}
+.score .meta{flex:1;min-width:0}
+.score .bar{height:7px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:5px;box-shadow:inset 0 1px 2px #000}
+.score .bar i{display:block;height:100%;width:0;transition:width .7s;background:linear-gradient(90deg,#c5851c,#ffd56b)}
+.score.cpu .bar i{background:linear-gradient(90deg,#1d8f84,#8ef0e3);margin-left:auto}
+.dl{display:inline-block;background:linear-gradient(180deg,#f3d27a,#b98a2c);color:#2c1a05;font-size:11px;font-weight:bold;letter-spacing:1px;padding:2px 7px;border-radius:9px;margin-left:6px;vertical-align:middle;text-shadow:none}
+.turnbox{min-width:250px;border-radius:14px;padding:8px 18px;text-align:center;border:2px solid #000;display:flex;flex-direction:column;justify-content:center;
+  background:linear-gradient(180deg,#2b4a2c,#18301c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 4px 14px rgba(0,0,0,.4)}
+.turnbox.me{background:linear-gradient(180deg,#8a6a1c,#5a4310);border-color:#e8bd55;box-shadow:0 0 24px rgba(242,177,52,.5),inset 0 0 0 1px rgba(255,255,255,.2)}
+.turnbox.cpu{background:linear-gradient(180deg,#1e6d66,#124540);border-color:#58c3b6;box-shadow:0 0 22px rgba(88,195,182,.4),inset 0 0 0 1px rgba(255,255,255,.15)}
+#turnlabel{font-size:26px;font-weight:bold;letter-spacing:.5px}
+#turnsub{font-size:13px;letter-spacing:1px;text-transform:uppercase;opacity:.85}
+
+/* ---------- phases + pills ---------- */
+#infobar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#phases{display:flex;gap:6px;flex-wrap:wrap}
+.chipph{padding:6px 12px 6px 8px;border-radius:20px;font-size:15px;display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.35);color:#a9b79a;border:1px solid rgba(255,255,255,.1)}
+.chipph b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.12);font-size:13px}
+.chipph.done{color:#9ccf7f}.chipph.done b{background:#3d6b2a;color:#fff}
+.chipph.active{background:linear-gradient(180deg,#a5d46a,#5f9533);color:#10240a;font-weight:bold;border-color:#1b3a0e;box-shadow:0 0 18px rgba(170,230,100,.55)}
+.chipph.active b{background:#10240a;color:#d6f2a2}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pill{background:rgba(0,0,0,.4);border:1px solid rgba(232,189,85,.35);border-radius:20px;padding:6px 13px;font-size:15px;color:#e6dcb8;display:flex;align-items:center;gap:6px}
+.pill b{color:#ffe08a}
+
+/* ---------- board ---------- */
+#boardwrap{
+  border-radius:20px;padding:12px 14px 10px;position:relative;border:3px solid #1d0f05;
+  background:
+    repeating-linear-gradient(88deg,rgba(60,30,8,.0) 0 14px,rgba(60,30,8,.10) 14px 15px,rgba(255,220,150,.06) 15px 17px,rgba(60,30,8,0) 17px 31px),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 5px),
+    radial-gradient(ellipse at 30% 20%,rgba(255,210,130,.35),transparent 60%),
+    linear-gradient(180deg,#c88a4a 0%,#a56a2f 50%,#8a5424 100%);
+  box-shadow:inset 0 0 0 3px #d9a766,inset 0 0 0 5px #4b2a10,inset 0 8px 18px rgba(255,230,170,.25),inset 0 -10px 18px rgba(50,20,0,.4),0 10px 28px rgba(0,0,0,.55),0 0 50px rgba(255,160,50,.15)}
+#board{width:100%}
+#boardsvg{width:100%;height:auto;overflow:visible}
+.peg{transition:transform .75s cubic-bezier(.3,1.25,.5,1)}
+.pegkey{display:flex;gap:18px;justify-content:center;font-size:13px;color:#3a1f08;margin-top:2px;font-weight:bold}
+.pegkey span{display:flex;align-items:center;gap:5px}
+.pegkey i{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:inset -2px -2px 3px rgba(0,0,0,.4)}
+
+/* ---------- table (felt) ---------- */
+#felt{
+  border-radius:22px;padding:12px 16px 14px;position:relative;border:3px solid #1d0f05;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%,rgba(255,196,110,.20),transparent 75%),
+    repeating-linear-gradient(45deg,rgba(255,255,255,.015) 0 2px,transparent 2px 5px),
+    radial-gradient(ellipse at 50% 50%,#2c5a30,#1d4023 70%,#14301a);
+  box-shadow:inset 0 0 0 4px #5a381a,inset 0 0 0 6px #2a1608,inset 0 0 60px rgba(0,0,0,.55),0 10px 26px rgba(0,0,0,.5);overflow:hidden}
+.deco{position:absolute;pointer-events:none;color:#0b2412;opacity:.55}
+.row{position:relative;z-index:2}
+.rowhead{display:flex;align-items:center;gap:10px;margin-bottom:6px;min-height:30px}
+.nm{font-size:20px;font-weight:bold;letter-spacing:.5px;padding:2px 12px;border-radius:12px;border:1px solid rgba(0,0,0,.4)}
+.nm.me{background:linear-gradient(180deg,#f4c552,#b98318);color:#2c1a05}
+.nm.cpu{background:linear-gradient(180deg,#6ad1c4,#1f8176);color:#05241f}
+.dbadge{background:linear-gradient(180deg,#f3d27a,#b98a2c);color:#2c1a05;font-size:13px;font-weight:bold;letter-spacing:1px;padding:3px 10px;border-radius:12px;box-shadow:0 0 12px rgba(255,200,80,.6)}
+.cnt{margin-left:auto;font-size:14px;color:#bcd0a8}
+.cards{display:flex;gap:10px;flex-wrap:wrap;min-height:60px;align-items:flex-end}
+#meCards{min-height:150px;justify-content:center;gap:12px;padding-top:12px}
+#oppCards{justify-content:center;gap:8px;min-height:84px}
+.empty{color:#9fb590;font-style:italic;align-self:center}
+
+#center{display:grid;grid-template-columns:170px minmax(0,1fr) 170px;gap:12px;margin:10px 0;align-items:stretch}
+.zone{background:rgba(5,25,12,.42);border:1px dashed rgba(232,189,85,.35);border-radius:16px;padding:8px 10px;text-align:center;position:relative}
+.zlabel{font-size:12px;letter-spacing:2px;color:#e6c97a;font-weight:bold;margin-bottom:6px}
+#zoneMain{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px}
+.stackrow{display:flex;gap:6px;justify-content:center;align-items:center}
+.deckpile .ghost{opacity:.25}
+.slot{width:76px;height:106px;border:2px dashed rgba(232,189,85,.5);border-radius:8px;font-size:12px;display:grid;place-content:center;color:#d9c98a;line-height:1.2}
+.note{font-size:13px;color:#ffe08a;margin-top:6px}
+.cribstack{position:relative;height:122px;width:118px;margin:4px auto 0}
+.cribcard{position:absolute}.cribcard .card{box-shadow:2px 3px 6px rgba(0,0,0,.5)}
+.cribcard .ghost{background:rgba(0,0,0,.2);border:2px dashed rgba(232,189,85,.35);box-shadow:none}
+.cribowner{font-weight:bold;font-size:15px;margin-top:4px;padding:2px 8px;border-radius:10px;display:inline-block}
+.cribowner.me{background:rgba(242,177,52,.25);color:#ffd878}.cribowner.cpu{background:rgba(88,195,182,.25);color:#9af0e4}
+
+#instr{margin:0 auto;text-align:center;font-size:19px;padding:9px 16px;background:rgba(0,0,0,.4);border-radius:12px;border:1px solid rgba(232,189,85,.3);color:#fff3cf;min-height:44px;display:flex;align-items:center;justify-content:center}
+#instr.warn{background:#7a1f12;border-color:#ff9a7a}
+#controls{min-height:62px;display:flex;align-items:center;justify-content:center;margin-top:8px;gap:12px}
+.hint{color:#cfe2b8;font-size:16px}
+
+/* ---------- cards ---------- */
+.card{border-radius:8px;position:relative;flex:none;user-select:none}
+.card.lg{width:100px;height:140px}.card.md{width:76px;height:106px}.card.sm{width:56px;height:78px}
+.card.face{background:linear-gradient(160deg,#fffdf4,#f3ead0);border:1px solid #8c7a4a;box-shadow:0 1px 0 #fff inset,0 4px 10px rgba(0,0,0,.45)}
+.card.face svg{width:100%;height:100%}
+.card.face .cr{color:#b3201f}.card.face .cb{color:#16201a}
+.card.face .rk{fill:currentColor}.card.face .faceletter{fill:currentColor}
+.card.back{background:#143a22;border:1px solid #0a1d12;box-shadow:0 4px 8px rgba(0,0,0,.5)}
+.card.back svg{width:100%;height:100%}
+.card.click{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card.click:hover,.card.click:focus-visible{transform:translateY(-14px) scale(1.04);box-shadow:0 14px 20px rgba(0,0,0,.5),0 0 0 3px #ffe08a}
+.card.playable{box-shadow:0 0 0 3px rgba(255,224,138,.9),0 0 22px rgba(255,200,80,.75),0 4px 10px rgba(0,0,0,.45);animation:glow 1.6s infinite}
+@keyframes glow{50%{box-shadow:0 0 0 3px rgba(255,224,138,.7),0 0 10px rgba(255,200,80,.4),0 4px 10px rgba(0,0,0,.45)}}
+.card.selected{transform:translateY(-22px)!important;box-shadow:0 0 0 4px #7fe36a,0 14px 20px rgba(0,0,0,.5)!important;animation:none}
+.card.selected::after{content:"TO CRIB";position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);font-size:11px;font-weight:bold;letter-spacing:1px;background:#3f8f2a;color:#fff;padding:2px 7px;border-radius:8px;white-space:nowrap}
+.card.illegal{opacity:.38;filter:grayscale(.6)}
+.card.dim{opacity:.62}.card.wait{opacity:.92}
+.card.counting{box-shadow:0 0 0 3px #7fe36a,0 0 18px rgba(127,227,106,.6)}
+.card.deal{animation:dealin .5s backwards}
+@keyframes dealin{from{transform:translate(-120px,-180px) rotate(-18deg);opacity:0}}
+.card.flip{animation:flip .7s}
+@keyframes flip{from{transform:rotateY(90deg) scale(.7)}to{transform:none}}
+.card.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.card.hl{box-shadow:0 0 0 3px #ffd34d,0 0 16px #ffd34d;transform:translateY(-6px)}.card.fade{opacity:.35}
+.card.starterc{margin-left:14px;box-shadow:0 0 0 3px #e8bd55,0 0 14px rgba(255,200,80,.6)}
+.chip{display:inline-flex;align-items:center;gap:1px;background:#fbf6e6;border:1px solid #8c7a4a;border-radius:5px;padding:0 4px;font-weight:bold;font-size:.9em;line-height:1.35;margin:0 1px;vertical-align:baseline}
+.chip svg{width:.85em;height:.85em}.chip.red{color:#b3201f}.chip.blk{color:#16201a}
+
+/* ---------- pegging area ---------- */
+.countplaque{width:260px;border-radius:16px;padding:6px 14px 10px;text-align:center;border:3px solid #1d0f05;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.07) 0 2px,transparent 2px 8px),linear-gradient(180deg,#b57a3d,#7c4a1e);
+  box-shadow:inset 0 0 0 2px #e0b070,0 6px 16px rgba(0,0,0,.5),0 0 28px rgba(255,170,60,.25);color:#2a1505}
+.countplaque .cl{font-size:13px;letter-spacing:3px;font-weight:bold}
+.countplaque .cn{font-size:68px;line-height:1;font-weight:bold;color:#fff3cf;text-shadow:0 3px 0 #3a2008,0 0 20px rgba(255,200,90,.7);font-variant-numeric:tabular-nums}
+.countplaque .cn.bump{animation:bump .5s}
+.countplaque .cm{font-size:12px;margin-top:2px}
+.countplaque.hot .cn{color:#ffb0a0}
+.cbar{height:10px;border-radius:6px;background:rgba(0,0,0,.45);margin-top:6px;position:relative;overflow:hidden}
+.cbar i{display:block;height:100%;background:linear-gradient(90deg,#8fd25a,#f0d050 60%,#f06a3a);transition:width .4s}
+.cbar .m15{position:absolute;left:48.4%;top:0;bottom:0;width:2px;background:#fff}
+.playarea{width:100%}
+.stk{display:flex;justify-content:center;flex-wrap:wrap;gap:0;min-height:112px;padding-left:0}
+.played{position:relative;margin-left:-26px;transition:transform .3s}
+.played:first-child{margin-left:0}
+.played .tag{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);font-size:11px;font-weight:bold;padding:1px 7px;border-radius:8px;z-index:3;border:1px solid rgba(0,0,0,.5)}
+.tag.me{background:#f2b134;color:#2c1a05}.tag.cpu{background:#58c3b6;color:#05241f}
+.played.fresh{animation:drop .45s}
+@keyframes drop{from{transform:translateY(-40px) scale(1.2);opacity:0}}
+.played.faded{opacity:.45}
+.resetnote{font-size:15px;color:#d8e3b8;align-self:center;margin:0 10px;font-style:italic;flex-basis:100%;text-align:center}
+.toasts{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;z-index:5}
+.toast{padding:7px 14px;border-radius:12px;font-weight:bold;font-size:17px;border:2px solid #000;opacity:0;animation:toast 2.6s forwards;box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.toast.me{background:linear-gradient(180deg,#ffd36a,#d99a1a);color:#2c1a05}.toast.cpu{background:linear-gradient(180deg,#7fe0d3,#27958a);color:#03211d}
+@keyframes toast{0%{opacity:0;transform:translateY(12px) scale(.8)}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+#zoneMain{position:relative}
+
+.bigmsg{text-align:center;max-width:560px}
+.bigmsg h3{margin:0 0 6px;font-size:26px;color:#ffe9a8}
+.bigmsg p{margin:4px 0 10px;font-size:17px;color:#e8e2c6;line-height:1.35}
+.readyrow{display:flex;gap:10px;justify-content:center}
+.rd{padding:5px 12px;border-radius:14px;background:rgba(0,0,0,.4);font-size:15px;border:1px solid rgba(255,255,255,.2)}.rd.ok{background:#3b7a2a;border-color:#a5e07a}
+.fan{display:flex;justify-content:center;padding:14px 0 0}
+.fancard{margin-left:-48px;transition:transform .2s;transform:rotate(calc(var(--i)*5deg)) translateY(calc(var(--i)*var(--i)*1.5px));transform-origin:50% 160%}
+.fancard:first-child{margin-left:0}
+.fancard.click{cursor:pointer}.fancard.click:hover,.fancard.click:focus-visible{transform:rotate(calc(var(--i)*5deg)) translateY(-20px);z-index:3}
+.fancard .card{box-shadow:2px 2px 6px rgba(0,0,0,.5)}
+
+/* ---------- counting ---------- */
+.counting{width:100%;max-width:720px;text-align:center}
+.ctitle{margin-bottom:6px}
+.owner{font-size:22px;font-weight:bold;padding:3px 16px;border-radius:14px;display:inline-block}
+.owner.me{background:linear-gradient(180deg,#f4c552,#b98318);color:#2c1a05}.owner.cpu{background:linear-gradient(180deg,#6ad1c4,#1f8176);color:#05241f}
+.crow{display:flex;justify-content:center;gap:8px;align-items:flex-end;margin:6px 0 8px;position:relative}
+.crow .plus{display:none}
+.breakdown{list-style:none;margin:0 auto;padding:6px 8px;background:rgba(0,0,0,.4);border-radius:12px;border:1px solid rgba(232,189,85,.3);max-width:560px;max-height:170px;overflow:auto;text-align:left}
+.breakdown li{display:flex;align-items:center;gap:10px;padding:3px 8px;border-radius:7px;font-size:17px}
+.breakdown li.on,.breakdown li:hover{background:rgba(255,211,77,.18)}
+.breakdown .ilabel{flex:0 0 auto;min-width:150px;color:#fff3cf;font-weight:bold}
+.breakdown .icards{flex:1;font-size:16px;white-space:nowrap}
+.breakdown .ipts{margin-left:auto;font-weight:bold;color:#ffe08a;font-size:19px;min-width:34px;text-align:right}
+.breakdown li.zero{justify-content:space-between;color:#e8dfc0}
+.ctotal{margin-top:8px;font-size:20px;display:flex;gap:10px;justify-content:center;align-items:baseline}
+.ctotal b{font-size:42px;color:#ffe08a;text-shadow:0 0 14px rgba(255,200,80,.6);line-height:1}
+.ctotal small{font-size:15px;color:#cdbf92}
+
+/* ---------- log ---------- */
+.panel{border-radius:16px;border:3px solid #1d0f05;padding:10px 12px;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px 9px),linear-gradient(180deg,#5a3a1d,#3a2410);
+  box-shadow:inset 0 0 0 2px #8a5e30,0 8px 20px rgba(0,0,0,.5)}
+.panel h2{margin:0 0 6px;font-size:17px;letter-spacing:2px;text-transform:uppercase;color:#f6e3a6;text-shadow:0 1px 0 #000}
+#log{height:430px;overflow-y:auto;background:rgba(10,20,10,.55);border-radius:10px;padding:6px 8px;border:1px solid rgba(0,0,0,.6);font-size:15px;line-height:1.35;scroll-behavior:smooth}
+.le{padding:3px 6px;border-left:4px solid transparent;margin:2px 0;border-radius:3px;color:#ddd5b8}
+.le.me{border-left-color:var(--me)}.le.cpu{border-left-color:var(--cpu)}
+.le.phase{background:rgba(111,154,74,.28);color:#e9ffd0;font-weight:bold;border-left-color:#9ccf7f;margin-top:7px}
+.le.score{color:#ffe9a8;font-weight:bold;background:rgba(232,189,85,.10)}
+.le.count{background:rgba(0,0,0,.25)}
+.le.win{background:#8a6a1c;color:#fff;font-weight:bold;font-size:17px}
+.le.go{color:#ffb7a0}
+#legend{font-size:13px;color:#e6d6aa;line-height:1.5}
+#legend .pk{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+
+/* ---------- overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(3,12,6,.78);display:none;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)}
+.overlay.show{display:flex}
+.modal{max-width:760px;width:100%;max-height:90vh;overflow:auto;border-radius:20px;border:4px solid #1d0f05;padding:22px 28px;color:#f1e7c4;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 2px,transparent 2px 9px),linear-gradient(180deg,#4a3018,#2d1c0d);
+  box-shadow:inset 0 0 0 3px #8a5e30,0 20px 60px rgba(0,0,0,.8),0 0 70px rgba(255,170,60,.25)}
+.modal h2{margin:0 0 8px;font-size:30px;color:#ffe9a8}
+.modal h3{margin:16px 0 4px;color:#e9c96b;font-size:19px;border-bottom:1px solid rgba(232,189,85,.3);padding-bottom:2px}
+.modal p,.modal li{font-size:16px;line-height:1.45}
+.modal table{border-collapse:collapse;width:100%;font-size:16px}.modal td,.modal th{padding:3px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left}
+.modal th{color:#e9c96b}
+#winov .modal{text-align:center;max-width:560px;border-color:#e8bd55}
+#winov .modal h2{font-size:48px;margin:6px 0}
+#winov.me .modal h2{color:#ffe08a;text-shadow:0 0 30px rgba(255,200,60,.9)}
+#winov.cpu .modal h2{color:#8ff0e2}
+#winov .row2{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+#winov .modal p{font-size:19px}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#btnShowWin{display:none}
+
+@media (max-width:1100px){
+  #layout{grid-template-columns:1fr} aside{position:static} #log{height:220px}
+  #status{grid-template-columns:1fr 1fr} .turnbox{grid-column:1/-1;order:-1}
+  #center{grid-template-columns:1fr 1fr} #zoneMain{grid-column:1/-1;order:-1}
+  .pills{margin-left:0}
+}
+@media (max-width:640px){ .card.lg{width:78px;height:109px} #meCards{gap:6px} header h1{font-size:22px} .lantern{display:none} .countplaque .cn{font-size:52px} }
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- ============ shared SVG symbols ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="sym-H" viewBox="0 0 100 100"><path fill="currentColor" d="M50 92C22 68 7 51 7 32 7 17 18 7 31 7c8 0 15 4 19 12 4-8 11-12 19-12 13 0 24 10 24 25 0 19-15 36-43 60z"/></symbol>
+    <symbol id="sym-D" viewBox="0 0 100 100"><path fill="currentColor" d="M50 3C60 25 76 40 90 50 76 60 60 75 50 97 40 75 24 60 10 50 24 40 40 25 50 3z"/></symbol>
+    <symbol id="sym-S" viewBox="0 0 100 100"><path fill="currentColor" d="M50 4C62 26 92 42 92 63c0 14-10 23-22 23-8 0-14-3-18-9 1 9 5 14 12 17H36c7-3 11-8 12-17-4 6-10 9-18 9-12 0-22-9-22-23C8 42 38 26 50 4z"/></symbol>
+    <symbol id="sym-C" viewBox="0 0 100 100"><path fill="currentColor" d="M50 4a21 21 0 0 1 14 37 22 22 0 1 1 -9 36c1 9 4 15 11 19H34c7-4 10-10 11-19a22 22 0 1 1 -9 -36A21 21 0 0 1 50 4z"/></symbol>
+    <symbol id="pine" viewBox="0 0 60 80"><path fill="currentColor" d="M30 1 44 24H37L50 44H41L55 66H34V79H26V66H5L19 44H10L23 24H16z"/></symbol>
+    <symbol id="leaf" viewBox="0 0 60 60"><path fill="currentColor" d="M6 54C4 24 24 4 56 4 56 36 38 56 10 52L36 26 10 52z"/></symbol>
+    <linearGradient id="cbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f5a33"/><stop offset="1" stop-color="#0d3320"/></linearGradient>
+    <symbol id="cardback" viewBox="0 0 100 140">
+      <rect width="100" height="140" rx="8" fill="url(#cbg)"/>
+      <rect x="5" y="5" width="90" height="130" rx="5" fill="none" stroke="#e8bd55" stroke-width="1.6"/>
+      <rect x="9" y="9" width="82" height="122" rx="3" fill="none" stroke="#e8bd55" stroke-width=".6" opacity=".7"/>
+      <path d="M50 12 88 70 50 128 12 70z" fill="none" stroke="#e8bd55" stroke-width=".9" opacity=".6"/>
+      <path d="M50 24 76 70 50 116 24 70z" fill="rgba(0,0,0,.18)" stroke="#e8bd55" stroke-width=".7" opacity=".8"/>
+      <use href="#pine" x="35" y="43" width="30" height="40" style="color:#8fcf63"/>
+      <use href="#leaf" x="12" y="14" width="13" height="13" style="color:#7fb455"/><use href="#leaf" x="75" y="113" width="13" height="13" style="color:#7fb455"/>
+      <use href="#leaf" x="75" y="14" width="13" height="13" style="color:#7fb455" transform="rotate(90 81.5 20.5)"/><use href="#leaf" x="12" y="113" width="13" height="13" style="color:#7fb455" transform="rotate(-90 18.5 119.5)"/>
+    </symbol>
+    <symbol id="lanternsym" viewBox="0 0 40 70">
+      <radialGradient id="lg" cx="50%" cy="55%" r="55%"><stop offset="0" stop-color="#fff7c4"/><stop offset=".5" stop-color="#ffbe4d"/><stop offset="1" stop-color="#c8681a"/></radialGradient>
+      <path d="M20 1v8" stroke="#1d0f05" stroke-width="2.4"/><path d="M12 12Q20 5 28 12z" fill="#2a1608" stroke="#5a3a1d" stroke-width="1"/>
+      <rect x="9" y="12" width="22" height="42" rx="4" fill="url(#lg)" stroke="#2a1608" stroke-width="2.4"/>
+      <path class="flame" d="M20 24c5 6 6 10 3 15-1 2-5 2-6 0-3-5-2-9 3-15z" fill="#fff4b8"/>
+      <path d="M20 12v42M9 33h22" stroke="#2a1608" stroke-width="1.6" opacity=".7"/>
+      <rect x="7" y="53" width="26" height="7" rx="2" fill="#2a1608" stroke="#5a3a1d" stroke-width="1"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="wrap">
+<header>
+  <svg class="lantern" viewBox="0 0 40 70"><use href="#lanternsym"/></svg>
+  <h1><svg width="36" height="46" viewBox="0 0 60 80" style="color:#79b04f"><use href="#pine"/></svg><span>Forest Cribbage<small>You vs. the Computer • first to 121</small></span></h1>
+  <div class="sp"></div>
+  <button class="btn" id="btnShowWin">Show winner</button>
+  <button class="btn" id="btnHelp">? Rules / Help</button>
+  <button class="btn" id="btnNew">New game</button>
+  <svg class="lantern" viewBox="0 0 40 70"><use href="#lanternsym"/></svg>
+</header>
+
+<div id="layout">
+ <div id="left">
+  <section id="status" aria-label="Scores and turn">
+    <div class="score me"><div class="peg-i"></div><div class="meta"><div class="nm2">You<span class="dl" id="dl-you">DEALER</span></div><div class="bar"><i id="bar-you"></i></div></div><div class="num" id="sc-you" data-v="-1">0</div></div>
+    <div class="turnbox" id="turnbox"><div id="turnlabel">…</div><div id="turnsub"></div></div>
+    <div class="score cpu"><div class="peg-i"></div><div class="meta"><div class="nm2">Computer<span class="dl" id="dl-cpu">DEALER</span></div><div class="bar"><i id="bar-cpu"></i></div></div><div class="num" id="sc-cpu" data-v="-1">0</div></div>
+  </section>
+
+  <section id="infobar" aria-label="Phase">
+    <div id="phases"></div>
+    <div class="pills"><div class="pill" id="pill-round"></div><div class="pill" id="pill-dealer"></div><div class="pill" id="pill-crib"></div><div class="pill" id="pill-starter"></div></div>
+  </section>
+
+  <section id="boardwrap" aria-label="Cribbage board"><div id="board"></div>
+    <div class="pegkey"><span><i style="background:radial-gradient(circle at 35% 30%,#fff2b8,#f2b134 45%,#9a5a07)"></i>You (front peg = current score, back peg = previous)</span><span><i style="background:radial-gradient(circle at 35% 30%,#e6fffb,#58c3b6 45%,#14625b)"></i>Computer</span></div>
+  </section>
+
+  <section id="felt" aria-label="Card table">
+    <svg class="deco" style="left:-14px;bottom:-10px;width:120px;height:160px" viewBox="0 0 60 80"><use href="#pine"/></svg>
+    <svg class="deco" style="left:70px;bottom:-14px;width:80px;height:110px;opacity:.4" viewBox="0 0 60 80"><use href="#pine"/></svg>
+    <svg class="deco" style="right:-10px;bottom:-14px;width:130px;height:170px" viewBox="0 0 60 80"><use href="#pine"/></svg>
+    <svg class="deco" style="right:110px;top:6px;width:44px;height:44px;color:#3b6b2c;transform:rotate(30deg)" viewBox="0 0 60 60"><use href="#leaf"/></svg>
+    <svg class="deco" style="left:20px;top:8px;width:40px;height:40px;color:#3b6b2c;transform:rotate(-40deg)" viewBox="0 0 60 60"><use href="#leaf"/></svg>
+
+    <div class="row" id="oppRow"><div class="rowhead"><div id="oppLabel"></div><div class="cnt" id="oppCount"></div></div><div class="cards" id="oppCards"></div></div>
+
+    <div id="center" class="row">
+      <div class="zone" id="zoneStarter"></div>
+      <div class="zone" id="zoneMain"></div>
+      <div class="zone" id="zoneCrib"></div>
+    </div>
+
+    <div class="row"><div id="instr"></div></div>
+
+    <div class="row" id="meRow"><div class="rowhead"><div id="meLabel"></div><div class="cnt" id="meCount"></div></div><div class="cards" id="meCards"></div></div>
+    <div id="controls" class="row"></div>
+  </section>
+ </div>
+
+ <aside>
+  <div class="panel"><h2>Game log</h2><div id="log" aria-live="polite"></div></div>
+  <div class="panel" id="legend"><h2>Quick guide</h2>
+    <div><span class="pk" style="background:#f2b134"></span><b>You</b> &nbsp; <span class="pk" style="background:#58c3b6"></span><b>Computer</b></div>
+    <div>1. Discard 2 cards to the crib (dealer's bonus hand).</div>
+    <div>2. Non-dealer cuts the starter card.</div>
+    <div>3. Pegging: play cards, count up to 31 — score on the fly.</div>
+    <div>4. Counting: non-dealer hand, dealer hand, then the crib.</div>
+    <div style="margin-top:6px;opacity:.85">Scores are added automatically (no muggins).</div>
+  </div>
+ </aside>
+</div>
+</div>
+
+<!-- Win overlay -->
+<div class="overlay" id="winov"><div class="modal">
+  <svg width="70" height="90" viewBox="0 0 60 80" style="color:#79b04f;margin:0 auto"><use href="#pine"/></svg>
+  <h2 id="wintitle">You win!</h2><p id="winsub"></p>
+  <div class="row2"><button class="btn primary big" id="btnAgain">Play again</button><button class="btn" id="btnReview">Review the table</button></div>
+</div></div>
+
+<!-- Help overlay -->
+<div class="overlay" id="helpov" role="dialog" aria-modal="true" aria-label="Rules and Help"><div class="modal">
+  <h2>Rules &amp; Help</h2>
+  <p>Cribbage is a race to <b>121 points</b>. You play against the Computer. Points are tracked by pegs on the wooden board: the <b>front peg</b> shows your score and the <b>back peg</b> marks your previous score. Each lane has 121 holes; you travel along the top lane to hole 60, then back along the bottom lane.</p>
+  <h3>1. The deal &amp; the crib</h3>
+  <p>Each player gets 6 cards. Both choose <b>2 cards to discard</b> face-down into the <b>crib</b>. The crib is an extra hand that belongs to the <b>dealer</b>. Dealer changes every deal. Throw good cards to your own crib, and awkward ones to your opponent's.</p>
+  <h3>2. The cut / starter</h3>
+  <p>The non-dealer cuts the deck; the turned card is the <b>starter</b>. If it's a Jack, the dealer scores <b>2 (His Heels)</b> immediately.</p>
+  <h3>3. Pegging (the play)</h3>
+  <p>Starting with the non-dealer, players alternate playing one card, calling the running total. Face cards = 10, Ace = 1. The total may <b>never exceed 31</b>. If you can't play, it's a <b>Go</b> (handled automatically).</p>
+  <table><tr><th>Play</th><th>Points</th></tr>
+  <tr><td>Count reaches exactly 15</td><td>2</td></tr><tr><td>Count reaches exactly 31</td><td>2</td></tr>
+  <tr><td>Pair / three / four of a kind (same rank, played consecutively)</td><td>2 / 6 / 12</td></tr>
+  <tr><td>Run of 3 or more in the most recent cards, in any order (e.g. 4-6-5)</td><td>1 per card</td></tr>
+  <tr><td>Go: last card played when no one can continue under 31 (also "last card" at the end)</td><td>1</td></tr></table>
+  <p>After a Go (or 31) the count resets to 0, and the player who did <i>not</i> play last starts again. Runs and pairs only look at the cards since the last reset.</p>
+  <h3>4. Counting the hands</h3>
+  <p>Each hand is 4 cards plus the starter. Order: <b>non-dealer's hand, dealer's hand, then the crib</b>. The game scores for you automatically (muggins is not used) and shows a full breakdown:</p>
+  <table><tr><th>Combination</th><th>Points</th></tr>
+  <tr><td>Fifteen: any set of cards adding to 15</td><td>2 each</td></tr>
+  <tr><td>Pair / three of a kind / four of a kind</td><td>2 / 6 / 12</td></tr>
+  <tr><td>Run of 3+ consecutive ranks (double runs count each run)</td><td>1 per card per run</td></tr>
+  <tr><td>Flush: 4 cards of one suit in your hand (+1 if starter matches). In the <b>crib</b> only a 5-card flush counts.</td><td>4 / 5</td></tr>
+  <tr><td>His Nobs: Jack in your hand with the same suit as the starter</td><td>1</td></tr></table>
+  <p>The best possible hand is 29 points. A hand with no points is called a "nineteen".</p>
+  <h3>Controls</h3>
+  <ul><li><b>Discard:</b> click two cards then press "Send to crib".</li><li><b>Cut:</b> click one of the fanned cards when it's your cut.</li><li><b>Pegging:</b> click a glowing card. Dimmed cards would go over 31.</li><li><b>Counting:</b> press the button to reveal each count. Hover a line in the breakdown to highlight the cards.</li></ul>
+  <p style="text-align:center;margin-top:16px"><button class="btn primary big" id="helpClose">Got it — back to the forest</button></p>
+</div></div>
+
+<script>
+/* Forest Cribbage - pure scoring + card utilities (no DOM, no globals mutated). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CribScoring = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var SUITS = ['S', 'H', 'D', 'C'];
+  var SUIT_NAMES = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
+  var SUIT_CHARS = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
+  var RANK_LABELS = [null, 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  var RANK_NAMES = [null, 'Ace', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King'];
+  var RANK_PLURALS = [null, 'Aces', 'Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings'];
+
+  function makeCard(r, s) { return { r: r, s: s, id: RANK_LABELS[r] + s }; }
+
+  /** parseCard('5H') / parseCard('10D') / parseCard('JC') -> {r,s,id} */
+  function parseCard(str) {
+    str = String(str).trim().toUpperCase();
+    var s = str.slice(-1), rl = str.slice(0, -1);
+    var r = RANK_LABELS.indexOf(rl);
+    if (r < 1 || SUITS.indexOf(s) < 0) throw new Error('Bad card: ' + str);
+    return makeCard(r, s);
+  }
+  function parseCards(str) {
+    if (Array.isArray(str)) return str.map(function (x) { return typeof x === 'string' ? parseCard(x) : x; });
+    return String(str).split(/[\s,]+/).filter(Boolean).map(parseCard);
+  }
+  function makeDeck() {
+    var d = [];
+    for (var si = 0; si < 4; si++) for (var r = 1; r <= 13; r++) d.push(makeCard(r, SUITS[si]));
+    return d;
+  }
+  function shuffle(arr, rng) {
+    rng = rng || Math.random;
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function cardValue(c) { return Math.min(c.r, 10); }
+  function cardText(c) { return RANK_LABELS[c.r] + SUIT_CHARS[c.s]; }
+  function cardsText(cs) { return cs.map(cardText).join(' '); }
+  function cardName(c) { return RANK_NAMES[c.r] + ' of ' + SUIT_NAMES[c.s]; }
+
+  function sortByRank(cs) {
+    return cs.slice().sort(function (a, b) { return a.r - b.r || SUITS.indexOf(a.s) - SUITS.indexOf(b.s); });
+  }
+
+  function isRun(cards) { // distinct consecutive ranks, any order, length >= 3
+    if (cards.length < 3) return false;
+    var rs = cards.map(function (c) { return c.r; }).sort(function (a, b) { return a - b; });
+    for (var i = 1; i < rs.length; i++) if (rs[i] !== rs[i - 1] + 1) return false;
+    return true;
+  }
+
+  /**
+   * Score a 4-card hand (or crib) with the starter card.
+   * Returns { total, items: [{type, label, cards, points}] } where type is one of
+   * fifteen | pair | trips | quads | run | flush | nobs.
+   */
+  function scoreHand(hand, starter, isCrib) {
+    var cards = hand.concat([starter]);
+    var n = cards.length;
+    var items = [];
+    var i, j, mask;
+
+    // fifteens
+    for (mask = 1; mask < (1 << n); mask++) {
+      var sum = 0, sel = [];
+      for (i = 0; i < n; i++) if (mask & (1 << i)) { sum += cardValue(cards[i]); sel.push(cards[i]); }
+      if (sum === 15) items.push({ type: 'fifteen', label: 'Fifteen', cards: sel, points: 2 });
+    }
+    // pairs / trips / quads (grouped by rank)
+    var byRank = {};
+    cards.forEach(function (c) { (byRank[c.r] = byRank[c.r] || []).push(c); });
+    Object.keys(byRank).sort(function (a, b) { return a - b; }).forEach(function (r) {
+      var g = byRank[r];
+      if (g.length === 2) items.push({ type: 'pair', label: 'Pair of ' + RANK_PLURALS[r], cards: g, points: 2 });
+      else if (g.length === 3) items.push({ type: 'trips', label: 'Three ' + RANK_PLURALS[r] + ' (3 pairs)', cards: g, points: 6 });
+      else if (g.length === 4) items.push({ type: 'quads', label: 'Four ' + RANK_PLURALS[r] + ' (6 pairs)', cards: g, points: 12 });
+    });
+    // runs: take longest length; every distinct combination of that length counts (handles doubles/triples)
+    for (var len = n; len >= 3; len--) {
+      var found = [];
+      for (mask = 1; mask < (1 << n); mask++) {
+        var cnt = 0, sel2 = [];
+        for (i = 0; i < n; i++) if (mask & (1 << i)) { cnt++; sel2.push(cards[i]); }
+        if (cnt === len && isRun(sel2)) found.push(sortByRank(sel2));
+      }
+      if (found.length) {
+        found.forEach(function (run) { items.push({ type: 'run', label: 'Run of ' + len, cards: run, points: len }); });
+        break;
+      }
+    }
+    // flush
+    if (hand.length === 4 && hand.every(function (c) { return c.s === hand[0].s; })) {
+      if (starter.s === hand[0].s) items.push({ type: 'flush', label: 'Flush of 5', cards: cards.slice(), points: 5 });
+      else if (!isCrib) items.push({ type: 'flush', label: 'Flush of 4', cards: hand.slice(), points: 4 });
+    }
+    // nobs
+    for (j = 0; j < hand.length; j++) {
+      if (hand[j].r === 11 && hand[j].s === starter.s) items.push({ type: 'nobs', label: 'His Nobs (Jack matches starter suit)', cards: [hand[j]], points: 1 });
+    }
+    var total = items.reduce(function (t, it) { return t + it.points; }, 0);
+    return { total: total, items: items };
+  }
+
+
+  /** Fast total-only hand score (used by the AI's many evaluations). Must equal scoreHand().total. */
+  function quickTotal(hand, starter, isCrib) {
+    var cards = hand.concat([starter]), n = 5, i, j, mask, pts = 0;
+    var vals = [], cnt = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (i = 0; i < n; i++) { vals.push(Math.min(cards[i].r, 10)); cnt[cards[i].r]++; }
+    for (mask = 1; mask < 32; mask++) {
+      var sum = 0;
+      for (i = 0; i < n; i++) if (mask & (1 << i)) sum += vals[i];
+      if (sum === 15) pts += 2;
+    }
+    for (i = 1; i <= 13; i++) { if (cnt[i] === 2) pts += 2; else if (cnt[i] === 3) pts += 6; else if (cnt[i] === 4) pts += 12; }
+    for (i = 1; i <= 11; ) {
+      if (cnt[i] && cnt[i + 1] && cnt[i + 2]) {
+        j = i; var mult = 1;
+        while (j <= 13 && cnt[j]) { mult *= cnt[j]; j++; }
+        pts += (j - i) * mult; i = j;
+      } else i++;
+    }
+    if (hand.every(function (c) { return c.s === hand[0].s; })) {
+      if (starter.s === hand[0].s) pts += 5; else if (!isCrib) pts += 4;
+    }
+    for (i = 0; i < 4; i++) if (hand[i].r === 11 && hand[i].s === starter.s) pts += 1;
+    return pts;
+  }
+
+  /**
+   * Pegging score for the card just played. `stack` = cards played since the last
+   * count reset, in order (last element = the card just played).
+   * Returns { total, count, items } ; the go / last-card point is NOT included (engine awards it).
+   */
+  function scorePegging(stack) {
+    var items = [];
+    var count = stack.reduce(function (t, c) { return t + cardValue(c); }, 0);
+    if (!stack.length) return { total: 0, count: 0, items: items };
+    if (count === 15) items.push({ type: 'fifteen', label: 'Fifteen', points: 2 });
+    if (count === 31) items.push({ type: 'thirtyone', label: 'Thirty-one', points: 2 });
+    // pairs: trailing cards of equal rank
+    var last = stack[stack.length - 1], same = 1;
+    for (var i = stack.length - 2; i >= 0 && stack[i].r === last.r; i--) same++;
+    if (same === 2) items.push({ type: 'pair', label: 'Pair', points: 2 });
+    else if (same === 3) items.push({ type: 'trips', label: 'Three of a kind', points: 6 });
+    else if (same >= 4) items.push({ type: 'quads', label: 'Four of a kind', points: 12 });
+    // runs: longest run among the last n cards (n>=3), any order
+    for (var n = stack.length; n >= 3; n--) {
+      if (isRun(stack.slice(stack.length - n))) { items.push({ type: 'run', label: 'Run of ' + n, points: n }); break; }
+    }
+    var total = items.reduce(function (t, it) { return t + it.points; }, 0);
+    return { total: total, count: count, items: items };
+  }
+
+  function canPlay(hand, count) {
+    return hand.some(function (c) { return count + cardValue(c) <= 31; });
+  }
+
+  return {
+    SUITS: SUITS, SUIT_NAMES: SUIT_NAMES, SUIT_CHARS: SUIT_CHARS, RANK_LABELS: RANK_LABELS, RANK_NAMES: RANK_NAMES, RANK_PLURALS: RANK_PLURALS,
+    makeCard: makeCard, parseCard: parseCard, parseCards: parseCards, makeDeck: makeDeck, shuffle: shuffle,
+    cardValue: cardValue, cardText: cardText, cardsText: cardsText, cardName: cardName, sortByRank: sortByRank,
+    isRun: isRun, scoreHand: scoreHand, quickTotal: quickTotal, scorePegging: scorePegging, canPlay: canPlay
+  };
+});
+</script>
+<script>
+/* Forest Cribbage - game engine + computer AI. Pure logic, no DOM. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./scoring.js'));
+  else root.CribEngine = factory(root.CribScoring);
+})(typeof self !== 'undefined' ? self : this, function (S) {
+  'use strict';
+  var HUMAN = 0, CPU = 1, WIN = 121;
+  var NAMES = ['You', 'Computer'];
+
+  function opp(p) { return 1 - p; }
+  function who(p) { return NAMES[p]; }
+  function verb(p, v) { return p === HUMAN ? v : v + 's'; } // "You score" / "Computer scores"
+
+  function newGame(rng, opts) {
+    rng = rng || Math.random;
+    opts = opts || {};
+    var s = {
+      rng: rng, phase: 'idle', scores: [0, 0],
+      pegs: [{ front: 0, back: 0 }, { front: 0, back: 0 }],
+      dealer: opts.dealer != null ? opts.dealer : (rng() < 0.5 ? HUMAN : CPU),
+      round: 0, winner: null, log: [], events: [], totalAwarded: [0, 0],
+      hands: [[], []], crib: [], starter: null, deck: [], discarded: [false, false],
+      pegHands: [[], []], stack: [], prevStack: [], count: 0, turn: 0, goSaid: [false, false],
+      lastPlayer: null, played: [[], []], countStage: 0, countView: null, lastEvent: null
+    };
+    return s;
+  }
+
+  function logMsg(s, text, kind, p) { s.log.push({ text: text, kind: kind || 'info', who: p == null ? null : p, round: s.round }); }
+  function emit(s, ev) { s.events.push(ev); }
+
+  function addPoints(s, p, pts, reason) {
+    if (s.winner != null || pts <= 0) return;
+    var before = s.scores[p];
+    var after = Math.min(WIN, before + pts);
+    s.scores[p] = after;
+    s.totalAwarded[p] += after - before;
+    s.pegs[p] = { front: after, back: before };
+    logMsg(s, who(p) + ' ' + verb(p, 'score') + ' ' + pts + ' \u2014 ' + reason, 'score', p);
+    emit(s, { type: 'score', who: p, pts: pts, reason: reason });
+    if (after >= WIN) {
+      s.winner = p; s.phase = 'gameover';
+      logMsg(s, (p === HUMAN ? 'You reach' : 'Computer reaches') + ' 121 and ' + (p === HUMAN ? 'win' : 'wins') + ' the game!', 'win', p);
+      emit(s, { type: 'win', who: p });
+    }
+  }
+
+  /** Deal a new round. */
+  function startRound(s) {
+    s.round++;
+    var deck = S.shuffle(S.makeDeck(), s.rng);
+    s.hands = [deck.slice(0, 6), deck.slice(6, 12)];
+    s.deck = deck.slice(12);
+    s.crib = []; s.starter = null; s.discarded = [false, false];
+    s.pegHands = [[], []]; s.stack = []; s.prevStack = []; s.count = 0; s.goSaid = [false, false];
+    s.lastPlayer = null; s.played = [[], []]; s.countStage = 0; s.countView = null;
+    s.phase = 'discard';
+    logMsg(s, '\u2014 Deal ' + s.round + ' \u2014 ' + (s.dealer === HUMAN ? 'You deal' : 'Computer deals') + '. ' + (s.dealer === HUMAN ? 'The crib is yours.' : "The crib is the Computer's."), 'phase');
+    logMsg(s, 'Choose two cards to discard to the crib.', 'info');
+    emit(s, { type: 'deal' });
+    // computer discards immediately (hidden)
+    var pick = chooseDiscard(s.hands[CPU], s.dealer === CPU, s.rng);
+    discard(s, CPU, pick.map(function (c) { return c.id; }));
+  }
+
+  function discard(s, p, ids) {
+    if (s.phase !== 'discard') throw new Error('Not discard phase');
+    if (s.discarded[p]) throw new Error('Already discarded');
+    if (!ids || ids.length !== 2 || ids[0] === ids[1]) throw new Error('Need exactly two distinct cards');
+    var hand = s.hands[p], out = [];
+    ids.forEach(function (id) {
+      var i = hand.findIndex(function (c) { return c.id === id; });
+      if (i < 0) throw new Error('Card not in hand: ' + id);
+      out.push(hand.splice(i, 1)[0]);
+    });
+    s.crib = s.crib.concat(out);
+    s.discarded[p] = true;
+    logMsg(s, who(p) + ' ' + verb(p, 'discard') + ' two cards to the crib.', 'info', p);
+    if (s.discarded[0] && s.discarded[1]) {
+      s.phase = 'cut';
+      var cutter = opp(s.dealer);
+      logMsg(s, (cutter === HUMAN ? 'Your turn to cut' : 'Computer cuts') + ' the deck for the starter card.', 'phase');
+    }
+  }
+
+  /** Non-dealer cuts. idx optional (index into remaining deck). */
+  function cut(s, idx) {
+    if (s.phase !== 'cut') throw new Error('Not cut phase');
+    if (idx == null) idx = Math.floor(s.rng() * s.deck.length);
+    s.starter = s.deck[idx];
+    logMsg(s, 'Starter card: ' + S.cardName(s.starter) + '.', 'phase');
+    emit(s, { type: 'cut', card: s.starter });
+    s.phase = 'pegging';
+    s.pegHands = [s.hands[0].slice(), s.hands[1].slice()];
+    s.turn = opp(s.dealer); s.stack = []; s.count = 0; s.goSaid = [false, false]; s.lastPlayer = null;
+    if (s.starter.r === 11) addPoints(s, s.dealer, 2, 'His Heels (Jack turned as starter)');
+    if (s.winner == null) {
+      logMsg(s, 'Pegging begins. ' + (s.turn === HUMAN ? 'You lead' : 'Computer leads') + ' (count 0).', 'phase');
+      settle(s);
+    }
+  }
+
+  function legalCards(s, p) {
+    return s.pegHands[p].filter(function (c) { return s.count + S.cardValue(c) <= 31; });
+  }
+
+  function resetCount(s) {
+    s.prevStack = s.stack; s.stack = []; s.count = 0; s.goSaid = [false, false]; s.lastPlayer = null;
+  }
+
+  function play(s, p, id) {
+    if (s.phase !== 'pegging') throw new Error('Not pegging phase');
+    if (s.turn !== p) throw new Error('Not your turn');
+    var hand = s.pegHands[p];
+    var i = hand.findIndex(function (c) { return c.id === id; });
+    if (i < 0) throw new Error('Card not in hand');
+    if (s.count + S.cardValue(hand[i]) > 31) throw new Error('Illegal: would exceed 31');
+    var card = hand.splice(i, 1)[0];
+    s.stack.push(card); s.played[p].push(card); s.lastPlayer = p; s.prevStack = [];
+    var res = S.scorePegging(s.stack);
+    s.count = res.count;
+    logMsg(s, who(p) + ' ' + verb(p, 'play') + ' ' + S.cardText(card) + ' \u2014 count ' + s.count + '.', 'play', p);
+    emit(s, { type: 'play', who: p, card: card, count: s.count });
+    res.items.forEach(function (it) {
+      addPoints(s, p, it.points, it.label + (it.type === 'fifteen' ? ' (count 15)' : it.type === 'thirtyone' ? ' (count 31)' : ''));
+    });
+    if (s.winner != null) return;
+    if (s.count === 31) { logMsg(s, 'Count reset to 0.', 'info'); resetCount(s); }
+    s.turn = opp(p);
+    settle(s);
+  }
+
+  /** After each action: resolve automatic Go's, last card, count resets and end of pegging. */
+  function settle(s) {
+    var guard = 0;
+    while (s.winner == null) {
+      if (++guard > 50) throw new Error('settle loop');
+      var h0 = s.pegHands[0].length, h1 = s.pegHands[1].length;
+      if (h0 === 0 && h1 === 0) {
+        if (s.stack.length && s.lastPlayer != null) addPoints(s, s.lastPlayer, 1, 'Last card');
+        if (s.winner != null) return;
+        resetCount(s);
+        startCounting(s);
+        return;
+      }
+      var cur = s.turn;
+      if (s.pegHands[cur].length === 0) { s.turn = opp(cur); continue; }
+      if (legalCards(s, cur).length) return; // waiting for cur to play
+      if (!s.goSaid[cur]) {
+        s.goSaid[cur] = true;
+        logMsg(s, who(cur) + ' ' + (cur === HUMAN ? 'say "Go"' : 'says "Go"') + ' (no card fits under 31).', 'go', cur);
+        emit(s, { type: 'go', who: cur });
+      }
+      var o = opp(cur);
+      if (legalCards(s, o).length) { s.turn = o; continue; }
+      // both stuck: last player to play scores 1 for go
+      if (s.lastPlayer != null) {
+        addPoints(s, s.lastPlayer, 1, 'Go (last card played under 31)');
+        if (s.winner != null) return;
+        var lp = s.lastPlayer;
+        logMsg(s, 'Count reset to 0.', 'info');
+        resetCount(s);
+        s.turn = opp(lp);
+      } else { resetCount(s); }
+    }
+  }
+
+  function startCounting(s) {
+    s.phase = 'counting'; s.countStage = 0; s.countView = null;
+    logMsg(s, 'Pegging is over. Time to count the hands.', 'phase');
+    emit(s, { type: 'counting' });
+  }
+
+  /** Count the next piece: non-dealer hand, dealer hand, crib. Auto-scores. */
+  function countNext(s) {
+    if (s.phase !== 'counting') throw new Error('Not counting phase');
+    if (s.countStage >= 3) throw new Error('Counting finished');
+    var nd = opp(s.dealer), owner, cards, isCrib = false, title;
+    if (s.countStage === 0) { owner = nd; cards = s.hands[nd]; title = (owner === HUMAN ? 'Your hand' : "Computer's hand") + ' (non-dealer counts first)'; }
+    else if (s.countStage === 1) { owner = s.dealer; cards = s.hands[s.dealer]; title = (owner === HUMAN ? 'Your hand' : "Computer's hand") + ' (dealer)'; }
+    else { owner = s.dealer; cards = s.crib; isCrib = true; title = (owner === HUMAN ? 'Your crib' : "Computer's crib"); }
+    var result = S.scoreHand(cards, s.starter, isCrib);
+    s.countView = { stage: s.countStage, owner: owner, cards: cards.slice(), starter: s.starter, isCrib: isCrib, title: title, result: result };
+    s.countStage++;
+    var summary = result.total === 0 ? '0 points' : result.items.map(function (it) { return it.label + ' ' + it.points; }).join(', ');
+    logMsg(s, title + ': ' + S.cardsText(cards) + ' + ' + S.cardText(s.starter) + ' = ' + result.total + ' (' + summary + ')', 'count', owner);
+    if (result.total > 0) addPoints(s, owner, result.total, (isCrib ? 'crib' : 'hand') + ' count');
+    else emit(s, { type: 'score', who: owner, pts: 0, reason: 'nothing' });
+  }
+
+  function nextRound(s) {
+    if (s.phase !== 'counting' || s.countStage < 3) throw new Error('Round not finished');
+    s.dealer = opp(s.dealer);
+    startRound(s);
+  }
+
+  /* ---------------- Computer AI ---------------- */
+
+  function combos4of6(hand) {
+    var out = [];
+    for (var i = 0; i < hand.length; i++) for (var j = i + 1; j < hand.length; j++) {
+      out.push({ toss: [hand[i], hand[j]], keep: hand.filter(function (_, k) { return k !== i && k !== j; }) });
+    }
+    return out;
+  }
+  function cribHeuristic(a, b) { // rough expected value of two cards landing in the crib
+    var v = 0, ra = a.r, rb = b.r;
+    if (ra === rb) v += 2;
+    if (S.cardValue(a) + S.cardValue(b) === 15) v += 2;
+    if (ra === 5) v += 1.6; if (rb === 5) v += 1.6;
+    var d = Math.abs(ra - rb);
+    if (d === 1) v += 0.9; else if (d === 2) v += 0.5;
+    if (a.s === b.s) v += 0.25;
+    if ((ra === 5 && S.cardValue(b) === 10) || (rb === 5 && S.cardValue(a) === 10)) v += 0.6;
+    if (ra >= 11 && rb >= 11) v += 0.2;
+    return v;
+  }
+  /** Choose two cards to toss from 6. isDealer => crib is mine. */
+  function chooseDiscard(hand, isDealer, rng) {
+    rng = rng || Math.random;
+    var unseen = S.makeDeck().filter(function (c) { return !hand.some(function (h) { return h.id === c.id; }); });
+    var best = null, bestVal = -1e9;
+    combos4of6(hand).forEach(function (cb) {
+      var tot = 0;
+      for (var i = 0; i < unseen.length; i++) tot += S.quickTotal(cb.keep, unseen[i], false);
+      var avg = tot / unseen.length;
+      var ch = cribHeuristic(cb.toss[0], cb.toss[1]);
+      var val = avg + (isDealer ? 0.8 * ch : -0.8 * ch) + rng() * 0.01;
+      if (val > bestVal) { bestVal = val; best = cb.toss; }
+    });
+    return best;
+  }
+
+  /** Choose a legal card to play. Uses only info the player can see. */
+  function choosePlay(s, p, rng) {
+    rng = rng || Math.random;
+    var legal = legalCards(s, p);
+    if (!legal.length) return null;
+    var hand = s.pegHands[p];
+    var best = null, bestVal = -1e9;
+    legal.forEach(function (c) {
+      var st = s.stack.concat([c]);
+      var res = S.scorePegging(st);
+      var v = res.total * 10, cnt = res.count;
+      if (cnt === 5 || cnt === 21) v -= 3.5;      // opponent's ten-card makes 15 / 31
+      else if (cnt === 10) v -= 1.8;               // opponent's five makes 15
+      else if (cnt === 14 || cnt === 20) v -= 0.6; // opp ace / five-ish risk
+      else if (cnt === 9 || cnt === 26 || cnt === 25) v -= 0.3;
+      if (cnt === 30 || cnt === 29 || cnt === 28) v += 0.5; // hard for the opponent to follow
+      // avoid setting up a pair/run for the opponent when no points scored
+      if (res.total === 0) {
+        var rest = hand.filter(function (h) { return h.id !== c.id; });
+        if (s.stack.length === 0) { // leading
+          if (c.r === 5) v -= 2;
+          if (S.cardValue(c) <= 4) v += 1; // low leads
+          if (S.cardValue(c) === 10) v -= 0.4;
+          if (rest.some(function (h) { return h.r === c.r; })) v -= 0.8;
+        }
+        // keep flexibility: playing a card that pairs well with my remaining cards for later is good
+        rest.forEach(function (h) {
+          if (cnt + S.cardValue(h) === 15 || cnt + S.cardValue(h) === 31) v += 1.2; // I can follow up for points
+          if (h.r === c.r) v += 0.3;
+        });
+      }
+      // dump high cards a bit earlier at high counts so I don't get stuck
+      v += S.cardValue(c) * 0.02;
+      v += rng() * 0.05;
+      if (v > bestVal) { bestVal = v; best = c; }
+    });
+    return best;
+  }
+
+  /** Computer performs its next action if it has one. Returns true if it acted. */
+  function cpuStep(s, rng) {
+    rng = rng || s.rng;
+    if (s.winner != null) return false;
+    if (s.phase === 'cut' && opp(s.dealer) === CPU) { cut(s); return true; }
+    if (s.phase === 'pegging' && s.turn === CPU) {
+      var c = choosePlay(s, CPU, rng);
+      if (!c) throw new Error('CPU stuck with no legal card');
+      play(s, CPU, c.id); return true;
+    }
+    return false;
+  }
+
+  /** Total cards accounted for (for invariant tests). */
+  function cardIds(s) {
+    var ids = [];
+    function add(a) { a.forEach(function (c) { ids.push(c.id); }); }
+    if (s.phase === 'idle') return ids;
+    add(s.deck); add(s.crib);
+    if (s.phase === 'discard' || s.phase === 'cut') { add(s.hands[0]); add(s.hands[1]); }
+    else { add(s.hands[0]); add(s.hands[1]); }
+    return ids;
+  }
+
+  return {
+    HUMAN: HUMAN, CPU: CPU, WIN: WIN, NAMES: NAMES, opp: opp,
+    newGame: newGame, startRound: startRound, discard: discard, cut: cut, play: play, legalCards: legalCards,
+    countNext: countNext, nextRound: nextRound, chooseDiscard: chooseDiscard, choosePlay: choosePlay, cpuStep: cpuStep,
+    addPoints: addPoints, settle: settle, cardIds: cardIds
+  };
+});
+</script>
+<script>
+/* Forest Cribbage - UI layer (DOM). Uses CribScoring (S) and CribEngine (E). */
+(function () {
+  'use strict';
+  var S = window.CribScoring, E = window.CribEngine;
+  var HUMAN = E.HUMAN, CPU = E.CPU;
+  var params = new URLSearchParams(location.search);
+  var FAST = params.get('fast') === '1';
+  var DELAY = FAST ? 40 : 1050;
+  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var seedParam = params.get('seed');
+
+  var G = null, selected = [], timer = null, freshIds = {}, logCount = 0, celebrated = false, hideWin = false;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  /* ---------- Card drawing (SVG) ---------- */
+  var PIPS = {
+    2: [[50, 36], [50, 104]], 3: [[50, 36], [50, 70], [50, 104]],
+    4: [[32, 36], [68, 36], [32, 104], [68, 104]],
+    5: [[32, 36], [68, 36], [50, 70], [32, 104], [68, 104]],
+    6: [[32, 36], [68, 36], [32, 70], [68, 70], [32, 104], [68, 104]],
+    7: [[32, 36], [68, 36], [50, 53], [32, 70], [68, 70], [32, 104], [68, 104]],
+    8: [[32, 36], [68, 36], [50, 53], [32, 70], [68, 70], [50, 87], [32, 104], [68, 104]],
+    9: [[32, 36], [68, 36], [32, 58], [68, 58], [50, 70], [32, 82], [68, 82], [32, 104], [68, 104]],
+    10: [[32, 36], [68, 36], [50, 47], [32, 58], [68, 58], [32, 82], [68, 82], [50, 93], [32, 104], [68, 104]]
+  };
+  function suitUse(s, x, y, size, rot) {
+    return '<use href="#sym-' + s + '" x="' + (x - size / 2) + '" y="' + (y - size / 2) + '" width="' + size + '" height="' + size + '"' +
+      (rot ? ' transform="rotate(180 ' + x + ' ' + y + ')"' : '') + '/>';
+  }
+  function faceArt(c) {
+    var g = '<rect x="21" y="28" width="58" height="84" rx="5" fill="rgba(214,170,70,.10)" stroke="#b8923a" stroke-width="1.4"/>' +
+      '<rect x="24.5" y="31.5" width="51" height="77" rx="3" fill="none" stroke="#b8923a" stroke-width=".6" stroke-dasharray="2 2"/>';
+    g += suitUse(c.s, 50, 45, 17, false) + suitUse(c.s, 50, 95, 17, true);
+    if (c.r === 13) g += '<path d="M36 64 L40 53 L45 61 L50 51 L55 61 L60 53 L64 64 Z" fill="#d6aa46" stroke="#8a6a1c" stroke-width=".8"/>';
+    else if (c.r === 12) g += '<path d="M37 63 Q50 49 63 63 Z" fill="#d6aa46" stroke="#8a6a1c" stroke-width=".8"/><circle cx="50" cy="55" r="2.4" fill="#d6aa46"/>';
+    else g += '<path d="M42 64 C40 54 50 50 60 52 C56 56 52 60 42 64Z" fill="#4f8a3a" stroke="#2b5a21" stroke-width=".8"/>';
+    g += '<text x="50" y="84" text-anchor="middle" font-family="Georgia,\'Times New Roman\',serif" font-weight="bold" font-size="30" class="faceletter">' + S.RANK_LABELS[c.r] + '</text>';
+    return g;
+  }
+  function cardFaceSVG(c) {
+    var red = (c.s === 'H' || c.s === 'D'), col = red ? 'cr' : 'cb';
+    var lab = S.RANK_LABELS[c.r];
+    var fs = lab === '10' ? 19 : 23, tx = lab === '10' ? 4 : 7;
+    var svg = '<svg viewBox="0 0 100 140" class="' + col + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    svg += '<g class="suitcol">';
+    svg += '<text x="' + (tx + (lab === '10' ? 6 : 4)) + '" y="22" text-anchor="middle" font-family="Georgia,\'Times New Roman\',serif" font-weight="bold" font-size="' + fs + '" class="rk">' + lab + '</text>' + suitUse(c.s, 12, 33, 13);
+    svg += '<g transform="rotate(180 50 70)"><text x="' + (tx + (lab === '10' ? 6 : 4)) + '" y="22" text-anchor="middle" font-family="Georgia,\'Times New Roman\',serif" font-weight="bold" font-size="' + fs + '" class="rk">' + lab + '</text>' + suitUse(c.s, 12, 33, 13) + '</g>';
+    if (c.r === 1) svg += suitUse(c.s, 50, 70, 50);
+    else if (c.r >= 11) svg += faceArt(c);
+    else PIPS[c.r].forEach(function (p) { svg += suitUse(c.s, p[0], p[1], 25, p[1] > 70); });
+    svg += '</g></svg>';
+    return svg;
+  }
+  function cardHTML(c, size, extra, attrs) {
+    return '<div class="card face ' + size + (extra ? ' ' + extra : '') + '" data-id="' + c.id + '" ' + (attrs || '') + ' title="' + esc(S.cardName(c)) + '">' + cardFaceSVG(c) + '</div>';
+  }
+  function backHTML(size, extra) {
+    return '<div class="card back ' + size + (extra ? ' ' + extra : '') + '"><svg viewBox="0 0 100 140" aria-hidden="true"><use href="#cardback"/></svg></div>';
+  }
+  function chip(c) { // tiny inline card chip for logs/breakdowns
+    var red = (c.s === 'H' || c.s === 'D');
+    return '<span class="chip ' + (red ? 'red' : 'blk') + '">' + S.RANK_LABELS[c.r] + '<svg viewBox="0 0 100 100"><use href="#sym-' + c.s + '"/></svg></span>';
+  }
+  function chipsHTML(cs) { return cs.map(chip).join(''); }
+  function logHTML(text) {
+    return esc(text).replace(/(10|[A2-9JQK])([\u2660\u2665\u2666\u2663])/g, function (m, r, su) {
+      var s = { '\u2660': 'S', '\u2665': 'H', '\u2666': 'D', '\u2663': 'C' }[su];
+      var red = s === 'H' || s === 'D';
+      return '<span class="chip ' + (red ? 'red' : 'blk') + '">' + r + '<svg viewBox="0 0 100 100"><use href="#sym-' + s + '"/></svg></span>';
+    });
+  }
+
+  /* ---------- Board ---------- */
+  var ROWS = { top: { 1: 28, 0: 50 }, bot: { 0: 102, 1: 124 } }; // player -> y
+  function f(j) { return j * 13.2 + Math.floor(j / 5) * 6; }
+  function holeXY(p, n) {
+    if (n <= 60) return { x: 100 + f(n - 1), y: ROWS.top[p] };
+    return { x: 100 + f(59) - f(n - 61), y: ROWS.bot[p] };
+  }
+  function startXY(p, slot) { return { x: 50 + slot * 16, y: ROWS.top[p] }; }
+  var disp = null; // displayed peg state
+  function buildBoard() {
+    var h = '<svg viewBox="0 0 1000 152" id="boardsvg" role="img" aria-label="Cribbage board">';
+    h += '<defs><radialGradient id="holeg" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#150a03"/><stop offset=".7" stop-color="#2d1808"/><stop offset="1" stop-color="#6d4217"/></radialGradient>' +
+      '<radialGradient id="pegY" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#f2b134"/><stop offset="1" stop-color="#9a5a07"/></radialGradient>' +
+      '<radialGradient id="pegC" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#e6fffb"/><stop offset=".45" stop-color="#58c3b6"/><stop offset="1" stop-color="#14625b"/></radialGradient></defs>';
+    // carved center decor
+    h += '<g opacity=".55" fill="#5b3512">';
+    for (var i = 0; i < 9; i++) h += '<use href="#pine" x="' + (240 + i * 62) + '" y="64" width="22" height="30" opacity="' + (i % 2 ? .7 : 1) + '"/>';
+    h += '</g><text x="500" y="82" text-anchor="middle" font-family="Georgia,serif" font-size="9" letter-spacing="6" fill="#6b4119" opacity=".0">FOREST CRIBBAGE</text>';
+    // lane labels
+    h += '<text x="8" y="31" font-size="9" font-weight="bold" fill="#43260b" font-family="Georgia,serif">CPU</text><text x="8" y="53" font-size="9" font-weight="bold" fill="#43260b" font-family="Georgia,serif">YOU</text>';
+    h += '<text x="8" y="105" font-size="9" font-weight="bold" fill="#43260b" font-family="Georgia,serif">YOU</text><text x="8" y="127" font-size="9" font-weight="bold" fill="#43260b" font-family="Georgia,serif">CPU</text>';
+    h += '<text x="974" y="58" font-size="8" fill="#43260b" font-family="Georgia,serif" text-anchor="middle" opacity=".8">1-60</text><text x="974" y="96" font-size="8" fill="#43260b" font-family="Georgia,serif" text-anchor="middle" opacity=".8">61-121</text>';
+    for (var p = 0; p < 2; p++) {
+      // start holes
+      for (var sl = 0; sl < 2; sl++) { var sp = startXY(p, sl); h += '<circle cx="' + sp.x + '" cy="' + sp.y + '" r="4.2" fill="url(#holeg)"/>'; }
+      for (var n = 1; n <= 121; n++) {
+        var q = holeXY(p, n), big = (n % 10 === 0 && n < 121) || n === 61 || n === 91;
+        if (n === 121) h += '<circle cx="' + q.x + '" cy="' + q.y + '" r="7.2" fill="none" stroke="#e7b94a" stroke-width="1.6"/><circle cx="' + q.x + '" cy="' + q.y + '" r="4.8" fill="url(#holeg)"/>';
+        else h += '<circle cx="' + q.x + '" cy="' + q.y + '" r="3.7" fill="url(#holeg)"' + (big ? ' stroke="#e7b94a" stroke-width="1.1"' : '') + '/>';
+      }
+    }
+    // mid-lane decorative labels for 30/60/90 etc are the gold-rimmed holes; skunk-line markers
+    h += '<text x="' + holeXY(0, 91).x + '" y="90" font-size="7" fill="#43260b" text-anchor="middle" font-family="Georgia,serif">91 skunk line</text>';
+    h += '<text x="' + holeXY(0, 61).x + '" y="90" font-size="7" fill="#43260b" text-anchor="middle" font-family="Georgia,serif">61</text>';
+    h += '<text x="' + (holeXY(0, 121).x) + '" y="92" font-size="8" font-weight="bold" fill="#43260b" text-anchor="middle" font-family="Georgia,serif">121 WIN</text>';
+    // pegs
+    for (var pp = 0; pp < 2; pp++) for (var k = 0; k < 2; k++)
+      h += '<g class="peg" id="peg-' + pp + '-' + k + '"><ellipse cx="1.5" cy="3" rx="5.6" ry="3.4" fill="rgba(0,0,0,.35)"/><circle r="5.7" fill="url(#' + (pp === 0 ? 'pegY' : 'pegC') + ')" stroke="rgba(0,0,0,.45)" stroke-width=".8"/><circle cx="-1.8" cy="-2" r="1.5" fill="rgba(255,255,255,.75)"/></g>';
+    h += '</svg>';
+    $('board').innerHTML = h;
+    disp = [{ pos: [0, 0], frontIdx: 1, frontScore: 0 }, { pos: [0, 0], frontIdx: 1, frontScore: 0 }];
+    placePegs();
+  }
+  function placePegs() {
+    for (var p = 0; p < 2; p++) for (var k = 0; k < 2; k++) {
+      var n = disp[p].pos[k], xy = n === 0 ? startXY(p, k) : holeXY(p, n);
+      var el = $('peg-' + p + '-' + k);
+      if (el) el.style.transform = 'translate(' + xy.x + 'px,' + xy.y + 'px)';
+    }
+  }
+  function updatePegs() {
+    // front peg = current score; back peg = score before the most recent scoring (as on a real board)
+    for (var p = 0; p < 2; p++) {
+      var pg = G.pegs[p];
+      disp[p].pos = [pg.front, pg.back];
+    }
+    placePegs();
+  }
+
+  /* ---------- Rendering ---------- */
+  var PHASES = [['discard', 'Discard to crib'], ['cut', 'Cut'], ['pegging', 'Pegging'], ['counting', 'Counting']];
+  function nm(p) { return p === HUMAN ? 'You' : 'Computer'; }
+  function cribOwnerText() { return G.dealer === HUMAN ? 'Your crib' : "Computer's crib"; }
+
+  function whoseTurn() {
+    if (G.winner != null) return null;
+    if (G.phase === 'discard') return G.discarded[HUMAN] ? CPU : HUMAN;
+    if (G.phase === 'cut') return E.opp(G.dealer);
+    if (G.phase === 'pegging') return G.turn;
+    if (G.phase === 'counting') return G.countStage === 0 ? E.opp(G.dealer) : G.dealer; // who counts next
+    return null;
+  }
+  function instruction() {
+    if (G.winner != null) return G.winner === HUMAN ? 'You won the game!' : 'The Computer won the game.';
+    if (G.phase === 'discard') return 'Pick 2 cards to put in ' + (G.dealer === HUMAN ? 'YOUR' : "the COMPUTER'S") + ' crib, then press "Send to crib". (' + selected.length + '/2 chosen)';
+    if (G.phase === 'cut') return E.opp(G.dealer) === HUMAN ? 'Click any card in the deck to cut the starter card.' : 'Computer is cutting the deck\u2026';
+    if (G.phase === 'pegging') {
+      if (G.turn === HUMAN) return 'Play a card from your hand. Keep the count at 31 or less. (If you cannot play, "Go" is automatic.)';
+      return 'Computer is choosing a card\u2026';
+    }
+    if (G.phase === 'counting') return G.countStage < 3 ? 'Counting time \u2014 scores are added automatically. Press the button to reveal the next count.' : 'All counted. Press "Next deal" when ready.';
+    return '';
+  }
+
+  function render() {
+    var s = G;
+    // status chips
+    var idx = PHASES.findIndex(function (p) { return p[0] === s.phase; });
+    if (s.phase === 'gameover') idx = 4;
+    $('phases').innerHTML = PHASES.map(function (p, i) {
+      return '<div class="chipph ' + (i === idx ? 'active' : (i < idx ? 'done' : '')) + '"><b>' + (i + 1) + '</b>' + p[1] + '</div>';
+    }).join('');
+    var t = whoseTurn();
+    var tb = $('turnbox');
+    tb.className = 'turnbox ' + (t === HUMAN ? 'me' : t === CPU ? 'cpu' : '');
+    $('turnlabel').textContent = s.winner != null ? 'Game over' : (s.phase === 'counting' ? (t === HUMAN ? 'Your count' : "Computer's count") : (t === HUMAN ? 'Your turn' : "Computer's turn"));
+    $('turnsub').textContent = s.winner != null ? '' : (s.phase === 'counting' ? 'next to be counted' : (t === HUMAN ? 'Action needed' : 'Please wait\u2026'));
+    $('instr').textContent = instruction();
+    $('pill-dealer').innerHTML = 'Dealer: <b>' + nm(s.dealer) + '</b>';
+    $('pill-crib').innerHTML = 'Crib owner: <b>' + (s.dealer === HUMAN ? 'You' : 'Computer') + '</b>';
+    $('pill-starter').innerHTML = 'Starter: ' + (s.starter ? '<b>' + chip(s.starter) + '</b>' : '<b>not cut yet</b>');
+    $('pill-round').innerHTML = 'Deal <b>' + s.round + '</b>';
+
+    // scorecard
+    ['you', 'cpu'].forEach(function (k, p) {
+      var el = $('sc-' + k), prev = +el.getAttribute('data-v');
+      el.textContent = s.scores[p];
+      if (prev !== s.scores[p]) { el.setAttribute('data-v', s.scores[p]); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      $('bar-' + k).style.width = (s.scores[p] / 121 * 100) + '%';
+      $('dl-' + k).style.display = s.dealer === p ? '' : 'none';
+    });
+    updatePegs();
+
+    renderOpp(); renderMe(); renderCenter(); renderControls(); renderLog(); renderWin();
+    freshIds = {};
+  }
+
+  function renderOpp() {
+    var s = G, h = '', n;
+    $('oppLabel').innerHTML = '<span class="nm cpu">Computer</span>' + (s.dealer === CPU ? '<span class="dbadge" title="Dealer owns the crib">DEALER \u00b7 owns crib</span>' : '');
+    if (s.phase === 'discard' || s.phase === 'cut') n = s.hands[CPU].length;
+    else if (s.phase === 'pegging') n = s.pegHands[CPU].length;
+    else n = 0;
+    if (s.phase === 'counting' || s.phase === 'gameover') {
+      var hl = s.countView && s.countView.owner === CPU && !s.countView.isCrib;
+      h = s.hands[CPU].map(function (c) { return cardHTML(c, 'sm', hl ? 'counting' : 'dim'); }).join('');
+    } else {
+      for (var i = 0; i < n; i++) h += backHTML('sm');
+    }
+    $('oppCards').innerHTML = h || '<span class="empty">no cards left</span>';
+    $('oppCount').textContent = (s.phase === 'pegging' || s.phase === 'discard' || s.phase === 'cut') ? n + ' cards' : '';
+  }
+  function renderMe() {
+    var s = G, h = '', cards = [], mode = '';
+    $('meLabel').innerHTML = '<span class="nm me">You</span>' + (s.dealer === HUMAN ? '<span class="dbadge" title="Dealer owns the crib">DEALER \u00b7 owns crib</span>' : '');
+    if (s.phase === 'discard' || s.phase === 'cut') cards = s.hands[HUMAN];
+    else if (s.phase === 'pegging') cards = s.pegHands[HUMAN];
+    else cards = s.hands[HUMAN];
+    cards = S.sortByRank(cards);
+    cards.forEach(function (c) {
+      var extra = '', attrs = '';
+      if (s.phase === 'discard') {
+        if (s.discarded[HUMAN]) extra = 'dim'; else { extra = 'click' + (selected.indexOf(c.id) >= 0 ? ' selected' : ''); attrs = 'tabindex="0" role="button"'; }
+      } else if (s.phase === 'pegging') {
+        var legal = s.turn === HUMAN && s.count + S.cardValue(c) <= 31;
+        if (s.turn === HUMAN) { extra = legal ? 'click playable' : 'illegal'; attrs = 'tabindex="0" role="button"'; } else extra = 'wait';
+      } else if (s.phase === 'counting' || s.phase === 'gameover') {
+        var hl = s.countView && s.countView.owner === HUMAN && !s.countView.isCrib;
+        extra = hl ? 'counting' : 'dim';
+      }
+      if (freshIds[c.id]) extra += ' deal';
+      h += cardHTML(c, 'lg', extra, attrs);
+    });
+    $('meCards').innerHTML = h || '<span class="empty">no cards left</span>';
+    $('meCount').textContent = s.phase === 'pegging' ? cards.length + ' cards left' : '';
+  }
+
+  function stackHTML(stack, who, faded) {
+    var h = '';
+    stack.forEach(function (c, i) {
+      var p = who ? who[c.id] : null;
+      var fresh = freshIds[c.id] ? ' fresh' : '';
+      h += '<div class="played' + (faded ? ' faded' : '') + fresh + '">' + cardHTML(c, 'md') + (p != null ? '<span class="tag ' + (p === HUMAN ? 'me' : 'cpu') + '">' + (p === HUMAN ? 'You' : 'CPU') + '</span>' : '') + '</div>';
+    });
+    return h;
+  }
+  function whoMap() { var m = {}; G.played[0].forEach(function (c) { m[c.id] = 0; }); G.played[1].forEach(function (c) { m[c.id] = 1; }); return m; }
+
+  function renderCenter() {
+    var s = G, h = '';
+    // starter zone
+    var starterHTML = s.starter ? cardHTML(s.starter, 'md', freshIds[s.starter.id] ? 'flip' : '') : '<div class="slot">Starter card<br><small>(cut to reveal)</small></div>';
+    $('zoneStarter').innerHTML = '<div class="zlabel">STARTER CARD</div><div class="stackrow"><div class="deckpile">' + (s.deck && s.deck.length && !s.starter ? backHTML('md') : backHTML('md', 'ghost')) + '</div>' + starterHTML + '</div>' +
+      (s.starter && s.starter.r === 11 ? '<div class="note">Jack! His Heels: dealer scored 2</div>' : '');
+    // crib zone
+    var cribN = s.crib.length, cb = '';
+    for (var i = 0; i < 4; i++) cb += i < cribN ? '<div class="cribcard" style="left:' + (i * 11) + 'px;top:' + (i * 3) + 'px">' + backHTML('md') + '</div>' : '<div class="cribcard emptyc" style="left:' + (i * 11) + 'px;top:' + (i * 3) + 'px"><div class="card md ghost"></div></div>';
+    $('zoneCrib').innerHTML = '<div class="zlabel">THE CRIB</div><div class="cribstack">' + cb + '</div><div class="cribowner ' + (s.dealer === HUMAN ? 'me' : 'cpu') + '">' + cribOwnerText() + '</div><div class="note">' + cribN + '/4 cards</div>';
+
+    // main zone
+    if (s.phase === 'discard') {
+      h = '<div class="bigmsg"><h3>Discard to the crib</h3><p>' + (s.dealer === HUMAN ? 'The crib is <b>yours</b> (you are the dealer) \u2014 toss cards that work well together, like 5s or a pair.' : "The crib belongs to the <b>Computer</b> \u2014 toss cards that are unlikely to help it, like a King with a 9.") + '</p>' +
+        '<div class="readyrow"><span class="rd ' + (s.discarded[HUMAN] ? 'ok' : '') + '">You: ' + (s.discarded[HUMAN] ? 'discarded' : 'choosing') + '</span><span class="rd ' + (s.discarded[CPU] ? 'ok' : '') + '">Computer: ' + (s.discarded[CPU] ? 'discarded' : 'choosing') + '</span></div></div>';
+    } else if (s.phase === 'cut') {
+      if (E.opp(s.dealer) === HUMAN && G.winner == null) {
+        var fan = '';
+        for (var k = 0; k < 9; k++) fan += '<div class="fancard click" data-cut="' + k + '" tabindex="0" role="button" style="--i:' + (k - 4) + '">' + backHTML('md') + '</div>';
+        h = '<div class="bigmsg"><h3>Cut the deck</h3><p>Click a card to cut the starter.</p><div class="fan">' + fan + '</div></div>';
+      } else h = '<div class="bigmsg"><h3>Computer is cutting\u2026</h3><div class="fan dis"><div class="fancard">' + backHTML('md') + '</div></div></div>';
+    } else if (s.phase === 'pegging') {
+      var pct = Math.min(100, s.count / 31 * 100);
+      h = '<div class="countplaque ' + (s.count >= 26 ? 'hot' : '') + '"><div class="cl">RUNNING COUNT</div><div class="cn" id="cnum">' + s.count + '</div><div class="cm">goes up to 31</div><div class="cbar"><i style="width:' + pct + '%"></i><span class="m15"></span></div></div>';
+      var stk = '';
+      if (s.stack.length) stk = stackHTML(s.stack, whoMap(), false);
+      else if (s.prevStack && s.prevStack.length) stk = '<div class="resetnote">Count reset to 0 \u2014 previous cards:</div>' + stackHTML(s.prevStack, whoMap(), true);
+      else stk = '<div class="resetnote">' + (s.turn === HUMAN ? 'You lead \u2014 play any card.' : 'Computer leads.') + '</div>';
+      h += '<div class="playarea"><div class="zlabel">CARDS PLAYED THIS COUNT</div><div class="stk">' + stk + '</div></div>';
+      h += '<div class="toasts" id="toasts"></div>';
+    } else if (s.phase === 'counting' || s.phase === 'gameover') {
+      h = countingHTML();
+    }
+    $('zoneMain').innerHTML = h;
+    if (s.phase === 'pegging') { var cn = $('cnum'); if (cn && freshIds.__count) { cn.classList.add('bump'); } }
+  }
+
+  function countingHTML() {
+    var s = G, cv = s.countView;
+    if (!cv) return '<div class="bigmsg"><h3>Pegging complete</h3><p>Now each hand is counted: first the <b>' + (E.opp(s.dealer) === HUMAN ? 'your' : "Computer's") + '</b> hand (non-dealer), then the dealer\'s hand, then the crib.</p></div>';
+    var cards = cv.cards.concat([cv.starter]);
+    var row = cards.map(function (c, i) { return cardHTML(c, 'sm', (i === 4 ? 'starterc ' : '') + 'cc'); }).join('');
+    var items = cv.result.items.length ? cv.result.items.map(function (it, i) {
+      var ids = it.cards.map(function (c) { return c.id; }).join(',');
+      return '<li data-ids="' + ids + '" tabindex="0"><span class="ilabel">' + esc(it.label) + '</span><span class="icards">' + chipsHTML(it.cards) + '</span><span class="ipts">+' + it.points + '</span></li>';
+    }).join('') : '<li class="zero"><span class="ilabel">Nothing to score \u2014 a "nineteen" hand (0 points)</span><span class="ipts">0</span></li>';
+    var grp = {};
+    cv.result.items.forEach(function (it) { var k = it.type === 'trips' || it.type === 'quads' ? 'pair' : it.type; grp[k] = (grp[k] || 0) + it.points; });
+    var sum = Object.keys(grp).map(function (k) { return ({ fifteen: '15s', pair: 'pairs', run: 'runs', flush: 'flush', nobs: 'nobs' })[k] + ' ' + grp[k]; }).join(' + ');
+    return '<div class="counting"><div class="ctitle"><span class="owner ' + (cv.owner === HUMAN ? 'me' : 'cpu') + '">' + esc(cv.title) + '</span></div>' +
+      '<div class="crow">' + row + '<span class="plus">starter card at right</span></div>' +
+      '<ul class="breakdown">' + items + '</ul>' +
+      '<div class="ctotal"><span>' + (nm(cv.owner) === 'You' ? 'You score' : 'Computer scores') + '</span><b>' + cv.result.total + '</b>' + (sum ? '<small>(' + sum + ')</small>' : '') + '</div></div>';
+  }
+
+  function renderControls() {
+    var s = G, h = '';
+    if (s.winner != null) h = '';
+    else if (s.phase === 'discard' && !s.discarded[HUMAN]) h = '<button class="btn primary big" id="btnDiscard" ' + (selected.length === 2 ? '' : 'disabled') + '>Send ' + selected.length + '/2 to ' + (s.dealer === HUMAN ? 'your' : "Computer's") + ' crib</button>';
+    else if (s.phase === 'counting') {
+      var nd = E.opp(s.dealer), label;
+      if (s.countStage === 0) label = 'Count ' + (nd === HUMAN ? 'your' : "Computer's") + ' hand';
+      else if (s.countStage === 1) label = 'Count ' + (s.dealer === HUMAN ? 'your' : "Computer's") + ' hand (dealer)';
+      else if (s.countStage === 2) label = 'Count ' + (s.dealer === HUMAN ? 'your' : "Computer's") + ' crib';
+      else label = 'Next deal \u2192';
+      h = '<button class="btn primary big" id="btnCount">' + label + '</button>';
+    } else if (s.phase === 'pegging' && s.turn === HUMAN) h = '<span class="hint">Click a glowing card to play it. Dimmed cards would push the count over 31.</span>';
+    else if (s.phase === 'cut' && E.opp(s.dealer) === HUMAN) h = '<span class="hint">Click the deck above to cut.</span>';
+    $('controls').innerHTML = h;
+  }
+
+  function renderLog() {
+    var el = $('log'), L = G.log;
+    if (logCount > L.length) { el.innerHTML = ''; logCount = 0; }
+    for (var i = logCount; i < L.length; i++) {
+      var e = L[i], d = document.createElement('div');
+      d.className = 'le ' + e.kind + (e.who === HUMAN ? ' me' : e.who === CPU ? ' cpu' : '');
+      d.innerHTML = logHTML(e.text);
+      el.appendChild(d);
+    }
+    logCount = L.length;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function renderWin() {
+    var ov = $('winov');
+    if (G.winner != null && !hideWin) {
+      var w = G.winner, loser = G.scores[1 - w], extra = '';
+      if (loser < 61) extra = ' Double skunk!'; else if (loser < 91) extra = ' Skunk!';
+      ov.className = 'overlay show win ' + (w === HUMAN ? 'me' : 'cpu');
+      $('wintitle').textContent = w === HUMAN ? 'You win!' : 'Computer wins';
+      $('winsub').textContent = (w === HUMAN ? 'You' : 'The Computer') + ' pegged out at 121. Final score: You ' + G.scores[0] + ' \u2014 Computer ' + G.scores[1] + '.' + (w === HUMAN ? '' : '') + extra;
+    } else ov.className = 'overlay';
+  }
+
+  function showToasts(events) {
+    var box = $('toasts');
+    var evs = events.filter(function (e) { return e.type === 'score' || e.type === 'go'; });
+    evs.forEach(function (e, i) {
+      var txt, cls = e.who === HUMAN ? 'me' : 'cpu';
+      if (e.type === 'go') txt = nm(e.who) + (e.who === HUMAN ? ' say "Go"' : ' says "Go"');
+      else if (e.pts <= 0 || /count$/.test(e.reason)) return;
+      else txt = nm(e.who) + ' +' + e.pts + ' ' + e.reason;
+      var host = box || $('zoneMain');
+      var d = document.createElement('div'); d.className = 'toast ' + cls; d.style.animationDelay = (i * 0.28) + 's'; d.textContent = txt;
+      d.addEventListener('animationend', function () { d.remove(); });
+      host.appendChild(d);
+    });
+  }
+
+  /* ---------- Controller ---------- */
+  function sync() {
+    // consume engine events for UI effects
+    var evs = G.events; G.events = [];
+    evs.forEach(function (e) {
+      if (e.type === 'play') { freshIds[e.card.id] = true; freshIds.__count = true; }
+      if (e.type === 'cut') freshIds[e.card.id] = true;
+      if (e.type === 'deal') G.hands[HUMAN].forEach(function (c) { freshIds[c.id] = true; });
+    });
+    render();
+    showToasts(evs);
+    schedule();
+  }
+  function schedule() {
+    clearTimeout(timer); timer = null;
+    if (G.winner != null) return;
+    if (G.phase === 'cut' && E.opp(G.dealer) === CPU) timer = setTimeout(function () { guarded(function () { E.cpuStep(G); }); }, DELAY);
+    else if (G.phase === 'pegging' && G.turn === CPU) timer = setTimeout(function () { guarded(function () { E.cpuStep(G); }); }, DELAY);
+  }
+  function guarded(fn) {
+    try { fn(); } catch (err) { console.error(err); logErr(err); }
+    sync();
+  }
+  function logErr(err) { G.log.push({ text: 'Internal error: ' + err.message, kind: 'info' }); }
+
+  function newGame() {
+    clearTimeout(timer);
+    var rng = seedParam ? mulberry(+seedParam || 1) : Math.random;
+    G = E.newGame(rng); selected = []; logCount = 0; hideWin = false;
+    $('log').innerHTML = '';
+    ['you', 'cpu'].forEach(function (k) { $('sc-' + k).setAttribute('data-v', '-1'); });
+    buildBoard();
+    logMsgFirst();
+    E.startRound(G);
+    sync();
+  }
+  function logMsgFirst() { G.log.push({ text: 'New game \u2014 first to 121 wins. The first dealer was chosen at random.', kind: 'phase', who: null, round: 0 }); }
+
+  function onTableClick(ev) {
+    if (!G || G.winner != null) return;
+    var cardEl = ev.target.closest && ev.target.closest('#meCards .card[data-id]');
+    var cutEl = ev.target.closest && ev.target.closest('[data-cut]');
+    if (cutEl && G.phase === 'cut' && E.opp(G.dealer) === HUMAN) {
+      var k = +cutEl.getAttribute('data-cut');
+      var idx = Math.min(G.deck.length - 1, Math.max(0, Math.floor((k + G.rng()) / 9 * G.deck.length)));
+      guarded(function () { E.cut(G, idx); });
+      return;
+    }
+    if (!cardEl) return;
+    var id = cardEl.getAttribute('data-id');
+    if (G.phase === 'discard' && !G.discarded[HUMAN]) {
+      var i = selected.indexOf(id);
+      if (i >= 0) selected.splice(i, 1); else if (selected.length < 2) selected.push(id); else { selected.shift(); selected.push(id); }
+      render();
+    } else if (G.phase === 'pegging' && G.turn === HUMAN) {
+      var card = G.pegHands[HUMAN].find(function (c) { return c.id === id; });
+      if (!card) return;
+      if (G.count + S.cardValue(card) > 31) {
+        cardEl.classList.add('shake'); setTimeout(function () { cardEl.classList.remove('shake'); }, 450);
+        flashHint('That card would make the count ' + (G.count + S.cardValue(card)) + ' \u2014 over 31. Pick a glowing card.');
+        return;
+      }
+      guarded(function () { E.play(G, HUMAN, id); });
+    }
+  }
+  function flashHint(t) { var i = $('instr'); i.textContent = t; i.classList.add('warn'); setTimeout(function () { i.classList.remove('warn'); i.textContent = instruction(); }, 2200); }
+
+  function init() {
+    $('felt').addEventListener('click', onTableClick);
+    $('felt').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-id],[data-cut]')) { e.preventDefault(); onTableClick({ target: e.target }); } });
+    $('controls').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.id === 'btnDiscard' && selected.length === 2) { var ids = selected.slice(); selected = []; guarded(function () { E.discard(G, HUMAN, ids); }); }
+      else if (b.id === 'btnCount') guarded(function () { if (G.countStage < 3) E.countNext(G); else E.nextRound(G); freshIds = {}; if (G.phase === 'discard') G.hands[HUMAN].forEach(function (c) { freshIds[c.id] = true; }); });
+    });
+    $('zoneMain').addEventListener('mouseover', hl); $('zoneMain').addEventListener('focusin', hl);
+    $('zoneMain').addEventListener('mouseleave', clearHl, true);
+    $('btnHelp').addEventListener('click', function () { $('helpov').classList.add('show'); });
+    $('helpClose').addEventListener('click', function () { $('helpov').classList.remove('show'); });
+    $('helpov').addEventListener('click', function (e) { if (e.target === $('helpov')) $('helpov').classList.remove('show'); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('helpov').classList.remove('show'); });
+    $('btnNew').addEventListener('click', function () { if (G && G.winner == null && G.round > 0 && !FAST && !confirm('Abandon this game and start a new one?')) return; newGame(); });
+    $('btnAgain').addEventListener('click', newGame);
+    $('btnReview').addEventListener('click', function () { hideWin = true; renderWin(); $('btnShowWin').style.display = ''; });
+    $('btnShowWin').addEventListener('click', function () { hideWin = false; renderWin(); $('btnShowWin').style.display = 'none'; });
+    newGame();
+    // test hooks
+    window.__cribbage = { state: function () { return G; }, newGame: newGame, E: E, S: S };
+  }
+  function hl(e) {
+    var li = e.target.closest && e.target.closest('.breakdown li[data-ids]');
+    clearHl(); if (!li) return;
+    var ids = li.getAttribute('data-ids').split(',');
+    document.querySelectorAll('.crow .card').forEach(function (c) { if (ids.indexOf(c.getAttribute('data-id')) >= 0) c.classList.add('hl'); else c.classList.add('fade'); });
+    li.classList.add('on');
+  }
+  function clearHl() { document.querySelectorAll('.crow .card').forEach(function (c) { c.classList.remove('hl', 'fade'); }); document.querySelectorAll('.breakdown li.on').forEach(function (l) { l.classList.remove('on'); }); }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>
