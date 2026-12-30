@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#020a16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Genesis Pool: a deep-ocean world of glowing creatures that keeps evolving while you're away.">
+<title>Genesis Pool</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div class="titleRow">
+        <div>
+          <div class="title">Genesis Pool</div>
+          <div class="sub" id="worldline">Day 1 · Bloom</div>
+        </div>
+        <button class="iconBtn" id="menuBtn" aria-label="Menu">☰</button>
+      </div>
+      <div class="stats">
+        <span>Gen <b id="sGen">1</b></span>
+        <span>Species <b id="sSp">0</b></span>
+        <span>Extinct <b id="sExt">0</b></span>
+        <span>Alive <b id="sPop">0</b></span>
+        <span id="sClock"></span>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+    <div id="eventBanner" hidden></div>
+    <div id="card" hidden></div>
+    <div id="followPill" hidden></div>
+  </div>
+  <div id="bar">
+    <button class="spd" data-speed="1">1×</button>
+    <button class="spd" data-speed="4">4×</button>
+    <button class="spd" data-speed="16">16×</button>
+    <button class="nav" data-panel="tree">Tree</button>
+    <button class="nav" data-panel="fame">Fame</button>
+    <button class="nav" data-panel="log">Log</button>
+  </div>
+</div>
+
+<div id="catch" hidden>
+  <div class="catchBox">
+    <div class="catchTitle" id="catchTitle">Your pool is evolving…</div>
+    <div class="catchOrb"><canvas id="catchCanvas" width="180" height="180"></canvas></div>
+    <div class="progress"><div id="catchBar"></div></div>
+    <div class="catchSub" id="catchSub"></div>
+  </div>
+</div>
+
+<div id="panel" hidden>
+  <div class="panelHead"><div id="panelTitle"></div><button class="iconBtn" id="panelClose" aria-label="Close">✕</button></div>
+  <div id="panelBody"></div>
+</div>
+
+<div id="modal" hidden><div class="modalBox" id="modalBox"></div></div>
+
+<script src="sim.js"></script>
+<script src="life.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
