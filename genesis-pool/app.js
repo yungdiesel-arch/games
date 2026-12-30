@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
 const stage = $("stage");
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "2.0.0";
 
 let world = null;
 let speed = 1;
@@ -103,7 +103,7 @@ async function boot() {
     logEvent(world, "start", {});
     classify(world, false);
   }
-  window.__gp = { get world() { return world; }, saveNow, serialize: () => serialize(world), version: APP_VERSION };
+  window.__gp = { get world() { return world; }, saveNow, serialize: () => serialize(world), deserialize, catchUp, startEvent, portrait, selectCreature: (id) => { const c = world.creatures.find(x => x.id === id && x.alive); if (c) { selected = c.id; world.followId = c.id; showCard(c); } }, version: APP_VERSION };
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if (elapsed > 60000 && owedSimSeconds(elapsed) >= 1) {
     await runCatchUp(elapsed);
@@ -187,9 +187,10 @@ function updateHud() {
   $("sExt").textContent = world.extinctions;
   $("sPop").textContent = pop;
   const age = worldAgeDays(world);
-  const se = seasonAt(world, Date.now());
-  const day = Math.floor(age) + 1;
-  $("worldline").textContent = "Day " + day + " · " + se.name + "";
+  const se = seasonAt(world, realOf(world));
+  const era = eraAt(world, realOf(world));
+  const day = Math.floor(worldAgeDays(world, realOf(world))) + 1;
+  $("worldline").textContent = "Day " + day + " · " + era.name + " · " + se.name;
   const light = daylightAt(Date.now());
   const hr = new Date().getHours();
   $("sClock").textContent = (light > 0.55 ? "☀ Day" : light > 0.25 ? "◐ Twilight" : "☾ Night");
@@ -301,29 +302,44 @@ function drawWorldThemed(ctx, w, t, ox, oy, offs) {
     }
   }
 
-  ctx.fillStyle = "rgba(3, 10, 22, 0.9)";
+  // Seafloor substrate matching physics seafloorY(w, x)
+  const sfGrad = ctx.createLinearGradient(0, H - CHART_H - 42, 0, H);
+  sfGrad.addColorStop(0, "rgba(18, 34, 52, 0.92)");
+  sfGrad.addColorStop(0.28, "rgba(6, 14, 28, 0.96)");
+  sfGrad.addColorStop(1, "rgba(2, 6, 14, 0.99)");
+  ctx.fillStyle = sfGrad;
   ctx.beginPath();
   ctx.moveTo(0, H);
-  for (let x = 0; x <= W; x += 12) {
-    const y = H - CHART_H - 18 - Math.sin(x * 0.013 + 1.3) * 14 - Math.sin(x * 0.031) * 7;
-    ctx.lineTo(x, y);
-  }
+  for (let x = 0; x <= W; x += 12) ctx.lineTo(x, seafloorY(w, x));
   ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(110, 175, 220, 0.16)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 12) {
+    const y = seafloorY(w, x);
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
 
-  const fc = se.foodCol.map((v) => Math.round(v));
+  const foodPalette = [
+    [130, 255, 210], // 0: surface phyto-plankton (mint-cyan)
+    [185, 165, 255], // 1: midwater zoo-plankton (soft violet)
+    [255, 198, 105], // 2: seafloor detritus (warm amber)
+  ];
   const bloom = (w.active || []).some((a) => a.kind === "bloom" && w.time < a.until);
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   for (const f of w.food) {
     if (!f.alive) continue;
-    const pulse = 0.7 + 0.3 * Math.sin(f.ph * 2 + t);
-    const r = 5.5 * f.v * pulse * (bloom ? 1.25 : 1);
+    const fc = foodPalette[f.kind || 0] || foodPalette[0];
+    const pulse = 0.72 + 0.28 * Math.sin(f.ph * 2 + t);
+    const r = (f.kind === 2 ? 4.4 : 5.4) * f.v * pulse * (bloom ? 1.22 : 1);
     for (const [dx, dy] of offs) {
       const fx = f.x + ox + dx, fy = f.y + oy + dy;
       if (fx < -10 || fx > W + 10 || fy < -10 || fy > H + 10) continue;
       const grd = ctx.createRadialGradient(fx, fy, 0, fx, fy, r);
-      grd.addColorStop(0, "rgba(" + fc.join(",") + ", 0.95)");
-      grd.addColorStop(0.35, "rgba(" + fc.join(",") + ", 0.45)");
+      grd.addColorStop(0, "rgba(" + fc.join(",") + ", 0.92)");
+      grd.addColorStop(0.4, "rgba(" + fc.join(",") + ", 0.42)");
       grd.addColorStop(1, "rgba(" + fc.join(",") + ", 0)");
       ctx.fillStyle = grd;
       ctx.beginPath();
@@ -333,7 +349,7 @@ function drawWorldThemed(ctx, w, t, ox, oy, offs) {
   }
   ctx.restore();
 
-  const scale = clamp(W / 420, 0.8, 1.25) * 1.55;
+  const scale = clamp(W / 420, 0.8, 1.25) * 0.94;
   for (const c of w.creatures) {
     if (!c.alive) continue;
     for (const [dx, dy] of offs) {
@@ -343,18 +359,19 @@ function drawWorldThemed(ctx, w, t, ox, oy, offs) {
       ctx.translate(cx - c.x, cy - c.y);
       drawCreature(ctx, c, t, scale);
       ctx.restore();
+      const radPx = getTraits(c.g).rad * scale;
       if (c.id === selected || c.fav || c.nick) {
         ctx.strokeStyle = c.fav ? "rgba(255, 220, 120, 0.9)" : "rgba(255, 255, 255, 0.75)";
         ctx.lineWidth = c.fav ? 1.6 : 1;
         ctx.beginPath();
-        ctx.arc(cx - bodyLen(c.g) * scale * 0.35, cy, bodyLen(c.g) * scale * 0.9 + 6, 0, Math.PI * 2);
+        ctx.arc(cx, cy, radPx + 8, 0, Math.PI * 2);
         ctx.stroke();
       }
       if (c.nick) {
         ctx.fillStyle = "rgba(255, 240, 200, 0.9)";
         ctx.font = "11px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(c.nick, cx - bodyLen(c.g) * scale * 0.35, cy - bodyLen(c.g) * scale * 0.9 - 10);
+        ctx.fillText(c.nick, cx, cy - radPx - 12);
       }
     }
   }
@@ -460,14 +477,15 @@ function endPress(e, cancelled) {
   if (p.y > w.H - CHART_H) return;
   const wp = toWorld(p.x, p.y);
   let best = null, bd = 26;
-  const scale = clamp(w.W / 420, 0.8, 1.25) * 1.55;
+  const scale = clamp(w.W / 420, 0.8, 1.25) * 0.94;
   for (const c of w.creatures) {
     if (!c.alive) continue;
-    let dx = c.x - bodyLen(c.g) * scale * 0.35 - wp.x, dy = c.y - wp.y;
+    let dx = c.x - wp.x, dy = c.y - wp.y;
     if (dx > w.W / 2) dx -= w.W; if (dx < -w.W / 2) dx += w.W;
     if (dy > w.H / 2) dy -= w.H; if (dy < -w.H / 2) dy += w.H;
     const d = Math.hypot(dx, dy);
-    if (d < bd + bodyLen(c.g) * scale * 0.3) { bd = d; best = c; }
+    const rr = getTraits(c.g).rad * scale;
+    if (d < bd + rr * 0.5) { bd = d; best = c; }
   }
   if (best) { selected = best.id; showCard(best); return; }
   selected = -1;
@@ -499,10 +517,26 @@ function showCard(c) {
   nm.style.color = sp ? sp.color : "#fff";
   nm.textContent = (c.nick ? c.nick + " · " : "") + speciesName(sp) + (c.fav ? " ★" : "");
   info.appendChild(nm);
+  const tr = getTraits(c.g);
+  const div = divergenceScore(c.g, world.founderG);
+  const symLbl = c.g.sym === "radial" ? c.g.rad + "-Ray Radial" : c.g.sym === "asymmetric" ? "Asymmetric" : "Bilateral";
+  const habLbl = tr.habitat === "floor" ? "Seafloor" : tr.habitat === "surface" ? "Surface" : "Midwater";
+  const arch = document.createElement("div");
+  arch.className = "archLine";
+  arch.appendChild(document.createTextNode(tr.archetype + " · " + symLbl));
+  const badge = document.createElement("span");
+  badge.className = "divBadge";
+  badge.textContent = div + "% diverged";
+  arch.appendChild(badge);
+  info.appendChild(arch);
   const l1 = document.createElement("div");
   l1.className = "muted";
-  l1.textContent = "Generation " + c.gen + " · " + dietLabel(c.g.diet) + " · " + (c.kids || 0) + " offspring";
+  l1.textContent = "Gen " + c.gen + " · " + dietLabel(tr.diet) + " · " + habLbl + " · " + (c.kids || 0) + " kids";
   info.appendChild(l1);
+  const pl = document.createElement("div");
+  pl.className = "partsLine";
+  pl.textContent = c.g.parts.length + " parts: " + partSummary(c.g);
+  info.appendChild(pl);
   const l2 = document.createElement("div");
   l2.className = "muted";
   l2.dataset.live = "1";
@@ -511,19 +545,18 @@ function showCard(c) {
   card.appendChild(row);
   const bc = document.createElement("div");
   bc.className = "barcode";
-  for (const k of GENES) {
-    let v = norm(c.g, k);
-    if (k === "hue") v = c.g.hue / 360;
-    const hue = k === "hue" ? c.g.hue : 190 + v * 120;
+  for (const p of c.g.parts.slice(0, 18)) {
+    const pi = PART_TYPES.indexOf(p.t);
+    const hue = (c.g.hue + (p.hueOff || 0) + pi * 18 + 720) % 360;
     const d = document.createElement("div");
-    d.title = k;
-    d.style.background = hueColor(hue, 35 + v * 45, 0.35 + v * 0.65);
+    d.title = p.t;
+    d.style.background = hueColor(hue, 45 + clamp(p.sz, 0.4, 2) * 14, 0.92);
     bc.appendChild(d);
   }
   card.appendChild(bc);
   const gl = document.createElement("div");
   gl.style.cssText = "margin-top:3px;font-size:10px;color:rgba(190,215,235,.6)";
-  gl.textContent = "Genome";
+  gl.textContent = "Modular body-plan genome (" + c.g.parts.length + " parts)";
   card.appendChild(gl);
   const acts = document.createElement("div");
   acts.className = "actions";
@@ -587,6 +620,55 @@ function established(s) { return s.announced || s.peak >= 3 || s.nick; }
 
 function showTree() {
   const body = openPanel("Tree of Life");
+
+  // --- "Then vs Now" Ancestor Gallery ---
+  if (world.founderG) {
+    const gal = document.createElement("div");
+    gal.className = "gallery";
+    const liveSp = world.species.filter((s) => !s.extinct && s.count > 0)
+      .sort((a, b) => divergenceScore(b.c, world.founderG) - divergenceScore(a.c, world.founderG));
+    const maxDiv = liveSp.length ? divergenceScore(liveSp[0].c, world.founderG) : 0;
+    const gh = document.createElement("div");
+    gh.className = "galleryHead";
+    gh.innerHTML = "<h3>Then vs Now · Ancestor Gallery</h3><span class='sub'>Peak divergence " + maxDiv + "%</span>";
+    gal.appendChild(gh);
+
+    const row = document.createElement("div");
+    row.className = "thenNow";
+    const ftr = getTraits(world.founderG);
+    const fCard = document.createElement("div");
+    fCard.className = "tnCard founder";
+    const fCv = document.createElement("canvas");
+    fCard.innerHTML = "<div class='tnTag'>Day 0 Ancestor</div>";
+    fCard.appendChild(fCv);
+    const fn = document.createElement("div"); fn.className = "tnName"; fn.textContent = "Founding Form"; fCard.appendChild(fn);
+    const fa = document.createElement("div"); fa.className = "tnArch"; fa.textContent = ftr.archetype; fCard.appendChild(fa);
+    const fm = document.createElement("div"); fm.className = "tnMeta"; fm.textContent = world.founderG.sym + " · " + world.founderG.parts.length + " parts"; fCard.appendChild(fm);
+    row.appendChild(fCard);
+    requestAnimationFrame(() => portrait(fCv, world.founderG, [92, 70]));
+
+    if (liveSp.length) {
+      const arr = document.createElement("div"); arr.className = "tnArrow"; arr.textContent = "→"; row.appendChild(arr);
+      for (const s of liveSp.slice(0, 6)) {
+        const str = getTraits(s.c);
+        const div = divergenceScore(s.c, world.founderG);
+        const dc = document.createElement("div");
+        dc.className = "tnCard";
+        const dcv = document.createElement("canvas");
+        dc.innerHTML = "<div class='tnTag' style='color:#8af7e8'>" + div + "% diverged</div>";
+        dc.appendChild(dcv);
+        const dn = document.createElement("div"); dn.className = "tnName"; dn.style.color = s.color; dn.textContent = speciesName(s); dc.appendChild(dn);
+        const da = document.createElement("div"); da.className = "tnArch"; da.textContent = str.archetype; dc.appendChild(da);
+        const symShort = s.c.sym === "radial" ? s.c.rad + "-ray" : s.c.sym === "asymmetric" ? "asym" : "bilat";
+        const dm = document.createElement("div"); dm.className = "tnMeta"; dm.textContent = symShort + " · " + s.count + " alive"; dc.appendChild(dm);
+        row.appendChild(dc);
+        requestAnimationFrame(() => portrait(dcv, s.c, [92, 70]));
+      }
+    }
+    gal.appendChild(row);
+    body.appendChild(gal);
+  }
+
   const all = world.species;
   const show = all.filter(established);
   const ids = new Set(show.map((s) => s.id));
@@ -706,7 +788,7 @@ function showTree() {
     tx.innerHTML = "<b></b><div class='when'></div>";
     tx.querySelector("b").textContent = speciesName(s) + (s.extinct ? " (extinct)" : " · " + s.count + " alive");
     tx.querySelector("b").style.color = s.extinct ? "rgba(180,190,200,.8)" : s.color;
-    tx.querySelector(".when").textContent = "Born day " + dayOf(s.bornReal || t0) + (s.extinct ? " · died day " + dayOf(s.diedReal || t1) : "") + (par && par.id !== s.id ? " · split from " + speciesName(par) : "") + " · peak " + s.peak + " · " + dietLabel(s.c.diet);
+    tx.querySelector(".when").textContent = "Born day " + dayOf(s.bornReal || t0) + (s.extinct ? " · died day " + dayOf(s.diedReal || t1) : "") + (par && par.id !== s.id ? " · split from " + speciesName(par) : "") + " · " + getTraits(s.c).archetype + " · " + divergenceScore(s.c, world.founderG) + "% div · " + dietLabel(getTraits(s.c).diet);
     it.appendChild(tx);
     list.appendChild(it);
     requestAnimationFrame(() => portrait(cvp, s.c));
@@ -805,6 +887,7 @@ function showRecap(rc) {
   };
   chips("New species born", rc.newSpecies, false);
   chips("Went extinct", rc.extinct, true);
+  if (rc.era) { const er = document.createElement("div"); er.className = "meta"; er.textContent = "Current era: " + rc.era + " · Peak divergence " + (rc.maxDiv || 0) + "%"; box.appendChild(er); }
   if (rc.dominant) {
     const s = document.createElement("div"); s.className = "sec"; s.textContent = "Dominant species now"; box.appendChild(s);
     const row = document.createElement("div"); row.className = "fameRow";
