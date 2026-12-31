@@ -35,7 +35,7 @@ const INFO_POINTS = [
     body: "Columbian mammoths, ancient bison, western horses, dire wolves, and giant ground sloths roamed the Los Angeles Basin, as preserved at La Brea Tar Pits. A 2023 Science study linked their disappearance nearly 13,000 years ago to climate warming, humans, and large-scale wildfires.",
     source: "Natural History Museum of Los Angeles County (2023)",
     url: "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california",
-    dx: 8, dz: -12,
+    dx: -24, dz: 10,
   },
   {
     id: "sea_level",
@@ -86,7 +86,7 @@ const CinematicGradeShader = {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       if (uDof > 0.01) {
         vec2 d = vUv - vec2(0.5, 0.52);
-        float blurR = smoothstep(0.24, 0.62, length(d)) * uDof * 3.2;
+        float blurR = smoothstep(0.20, 0.56, length(d)) * uDof * 4.8;
         if (blurR > 0.15) {
           vec2 px = blurR / uResolution;
           col = (
@@ -722,6 +722,7 @@ function bindEvents() {
       settingsModal.classList.add("hidden");
       toggleStreets(false);
       if (name === "wide") {
+        window.__hidePinsForHero = true;
         setMode("orbit");
         orbit.tx = orbit.targetTx = heroOrigin.x + 8;
         orbit.tz = orbit.targetTz = heroOrigin.z - 14;
@@ -731,10 +732,11 @@ function bindEvents() {
       } else if (name === "ground_herd") {
         setMode("walk");
         const hm = faunaSys.heroMammoth;
-        walker.x = hm.x + Math.sin(hm.dir + 0.42) * 14.5;
-        walker.z = hm.z + Math.cos(hm.dir + 0.42) * 14.5;
+        window.__hidePinsForHero = false;
+        walker.x = hm.x + Math.sin(hm.dir + 0.25) * 16.5;
+        walker.z = hm.z + Math.cos(hm.dir + 0.25) * 16.5;
         walker.yaw = Math.atan2(hm.x - walker.x, hm.z - walker.z);
-        walker.pitch = 0.08;
+        walker.pitch = 0.05;
       } else if (name === "mammoth_closeup") {
         setMode("mammoth");
       } else if (name === "river") {
@@ -751,6 +753,7 @@ function bindEvents() {
         walker.x = heroOrigin.x + 2; walker.z = heroOrigin.z + 10;
         walker.yaw = -2.25; walker.pitch = 0.28;
       } else if (name === "info") {
+        window.__hidePinsForHero = false;
         setMode("orbit");
         toggleStreets(true);
         openInfo(INFO_POINTS[1]);
@@ -817,12 +820,12 @@ function animate() {
       walker.z + Math.cos(walker.yaw) * Math.cos(walker.pitch) * 20
     );
   } else if (camMode === "mammoth") {
-    // Nature-documentary 3/4 front-lit hero portrait of the rigged Columbian Mammoth!
+    // Nature-documentary 3/4 FRONT hero portrait at eye-level / slightly below, showcasing domed head & spiral tusks!
     const hm = faunaSys.heroMammoth;
     const mx = hm.x, mz = hm.z, my = getHeightAt(mx, mz);
-    const ang = hm.dir - 0.52;
-    camera.position.set(mx + Math.sin(ang) * 11.4, my + 2.65, mz + Math.cos(ang) * 11.4);
-    camera.lookAt(mx + Math.sin(hm.dir) * 1.2, my + 2.35, mz + Math.cos(hm.dir) * 1.2);
+    const ang = hm.dir + 0.52;
+    camera.position.set(mx + Math.sin(ang) * 12.6, my + 2.10, mz + Math.cos(ang) * 12.6);
+    camera.lookAt(mx + Math.sin(hm.dir) * 1.5, my + 2.45, mz + Math.cos(hm.dir) * 1.5);
   } else {
     const e = Math.min(1, dt * 5.0);
     orbit.az += (orbit.targetAz - orbit.az) * e;
@@ -837,7 +840,7 @@ function animate() {
     camera.lookAt(orbit.tx, getHeightAt(orbit.tx, orbit.tz) + 2.5, orbit.tz);
   }
 
-  const showPins = started && camMode === "orbit";
+  const showPins = started && camMode === "orbit" && !window.__hidePinsForHero;
   const w = window.innerWidth, h = window.innerHeight;
   for (const [id, obj] of Object.entries(hotspotEls)) {
     if (!showPins) { obj.el.style.opacity = "0"; obj.el.style.pointerEvents = "none"; continue; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "deep-time-cypress-v5";
+const CACHE_NAME = "deep-time-cypress-v6";
 const PRECACHE = [
   "./",
   "./index.html",

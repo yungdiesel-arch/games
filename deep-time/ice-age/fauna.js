@@ -34,12 +34,12 @@ export async function createIceAgeFauna(scene, loader, getHeightAt, heroOrigin) 
   // 1) 6 Real Rigged & Animated Columbian Mammoths (Walk / Idle / Graze via AnimationMixer!)
   // Model faces +Z in glTF (adapted from Blender +Y forward). dir=0 means walking +Z; rotation.y = dir.
   const mammothSpots = [
-    { dx:  5, dz: -10, s: 1.08, dir:  0.65, clip: "Walk",  spd: 0.42 }, // Hero bull mammoth!
-    { dx: 14, dz: -16, s: 0.96, dir:  0.48, clip: "Graze", spd: 0.0  },
-    { dx: -3, dz: -19, s: 0.92, dir:  0.82, clip: "Walk",  spd: 0.36 },
-    { dx: 11, dz:  -4, s: 0.62, dir:  0.55, clip: "Walk",  spd: 0.45 }, // Calf
-    { dx: 23, dz: -25, s: 1.00, dir:  0.35, clip: "Idle",  spd: 0.0  },
-    { dx: -12, dz: -26, s: 0.98, dir: 0.72, clip: "Graze", spd: 0.0  },
+    { dx:  4, dz:  -9, s: 1.08, dir:  0.55, clip: "Walk",  spd: 0.36 }, // Hero bull mammoth!
+    { dx: 17, dz: -15, s: 0.96, dir:  0.38, clip: "Graze", spd: 0.0  },
+    { dx: -9, dz: -18, s: 0.92, dir:  0.78, clip: "Walk",  spd: 0.30 },
+    { dx: -7, dz:   4, s: 0.62, dir:  0.52, clip: "Walk",  spd: 0.30 }, // Calf in open meadow
+    { dx: 28, dz: -26, s: 1.00, dir:  0.25, clip: "Idle",  spd: 0.0  },
+    { dx: -19, dz: -28, s: 0.98, dir: 0.65, clip: "Graze", spd: 0.0  },
   ];
   mammothSpots.forEach((sp, i) => {
     const root = SkeletonUtils.clone(mamGltf.scene);
@@ -67,8 +67,8 @@ export async function createIceAgeFauna(scene, loader, getHeightAt, heroOrigin) 
     const root = SkeletonUtils.clone(bisonGltf.scene);
     root.scale.setScalar(0.56 + (i % 3) * 0.05);
     prepShadows(root);
-    const x = heroOrigin.x + 22 + (i % 4) * 5.4;
-    const z = heroOrigin.z - 28 + Math.floor(i / 4) * 6.5;
+    const x = heroOrigin.x + 32 + (i % 4) * 8.2;
+    const z = heroOrigin.z - 38 + Math.floor(i / 4) * 9.5;
     const dir = 0.9 + (i % 3) * 0.35;
     root.position.set(x, getHeightAt(x, z) - 0.04, z);
     root.rotation.y = dir;
@@ -90,8 +90,8 @@ export async function createIceAgeFauna(scene, loader, getHeightAt, heroOrigin) 
     const root = SkeletonUtils.clone(wolfGltf.scene);
     root.scale.setScalar(0.52 + (i % 2) * 0.05);
     prepShadows(root);
-    const x = heroOrigin.x - 16 + i * 4.2;
-    const z = heroOrigin.z + 10 + (i % 2) * 3.8;
+    const x = heroOrigin.x - 22 + i * 6.5;
+    const z = heroOrigin.z + 12 + (i % 2) * 5.5;
     const dir = 0.6 + i * 0.25;
     root.position.set(x, getHeightAt(x, z) - 0.03, z);
     root.rotation.y = dir;
@@ -113,8 +113,8 @@ export async function createIceAgeFauna(scene, loader, getHeightAt, heroOrigin) 
     const root = SkeletonUtils.clone(horseGltf.scene);
     root.scale.setScalar(0.52);
     prepShadows(root);
-    const x = heroOrigin.x - 22 - i * 4.5;
-    const z = heroOrigin.z - 14 - (i % 2) * 5.0;
+    const x = heroOrigin.x - 26 - i * 7.2;
+    const z = heroOrigin.z - 12 - (i % 2) * 7.5;
     const dir = 1.2 + i * 0.3;
     root.position.set(x, getHeightAt(x, z) - 0.04, z);
     root.rotation.y = dir;
