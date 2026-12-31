@@ -1,18 +1,20 @@
 import * as THREE from "../lib/three.module.min.js";
+import { GLTFLoader } from "./lib/loaders/GLTFLoader.js";
+import { DRACOLoader } from "./lib/loaders/DRACOLoader.js";
+import { RGBELoader } from "./lib/loaders/RGBELoader.js";
 import { EffectComposer } from "./lib/postprocessing/EffectComposer.js";
 import { RenderPass } from "./lib/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "./lib/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "./lib/postprocessing/ShaderPass.js";
+import { SMAAPass } from "./lib/postprocessing/SMAAPass.js";
 import { OutputPass } from "./lib/postprocessing/OutputPass.js";
 import { createAtmosphereSky } from "./sky.js";
 import { createIceAgeFauna } from "./fauna.js";
 import { createIceAgeVegetation } from "./vegetation.js";
 import { IceAgeAudio } from "./audio.js";
 
-// Coordinate scale: 1 world unit = ~1 meter in the hero Cypress plain!
-// Full 1024x1024 DEM covers ~72 km x 42 km -> mapped to 2200 x 2200 world units for dramatic real horizon
 const WORLD_SPAN = 2200;
-const ELEV_SCALE = 0.20; // Honest scale: Cypress ~11.5m = 2.3u, Santiago Peak 1732m = 346u!
+const ELEV_SCALE = 0.20;
 
 const INFO_POINTS = [
   {
@@ -29,11 +31,11 @@ const INFO_POINTS = [
     id: "la_brea",
     label: "🐘 Basin Megafauna",
     tag: "PLEISTOCENE WILDLIFE",
-    title: "Mammoths, Dire Wolves & Ground Sloths",
-    body: "Columbian mammoths, ancient bison, Harlan's ground sloths, dire wolves, and saber-toothed cats roamed the Los Angeles Basin, as preserved at La Brea Tar Pits. A 2023 Science study linked their disappearance nearly 13,000 years ago to climate warming, humans, and large-scale wildfires.",
+    title: "Mammoths, Bison, Dire Wolves & Horses",
+    body: "Columbian mammoths, ancient bison, western horses, dire wolves, and giant ground sloths roamed the Los Angeles Basin, as preserved at La Brea Tar Pits. A 2023 Science study linked their disappearance nearly 13,000 years ago to climate warming, humans, and large-scale wildfires.",
     source: "Natural History Museum of Los Angeles County (2023)",
     url: "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california",
-    dx: 10, dz: -14,
+    dx: 8, dz: -12,
   },
   {
     id: "sea_level",
@@ -57,13 +59,15 @@ const INFO_POINTS = [
   },
 ];
 
-// Cinematic Vignette + Film Grain + Subtle Edge DoF Pass
+// Film-Style Grade + Subtle Depth-of-Field Edge Soften (on Close-Up) + Organic Grain + Vignette
 const CinematicGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.34 },
-    uGrain: { value: 0.025 },
+    uVignette: { value: 0.32 },
+    uGrain: { value: 0.022 },
+    uDof: { value: 0.0 },
+    uResolution: { value: new THREE.Vector2(800, 1200) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -74,17 +78,32 @@ const CinematicGradeShader = {
     uniform float uTime;
     uniform float uVignette;
     uniform float uGrain;
+    uniform float uDof;
+    uniform vec2 uResolution;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
-      // Subtle warm golden-hour color grade
-      col *= vec3(1.03, 1.01, 0.97);
-      // Soft filmic vignette
-      vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * uVignette * 1.45;
-      col *= clamp(vig, 0.55, 1.0);
-      // Subtle organic film grain
+      if (uDof > 0.01) {
+        vec2 d = vUv - vec2(0.5, 0.52);
+        float blurR = smoothstep(0.24, 0.62, length(d)) * uDof * 3.2;
+        if (blurR > 0.15) {
+          vec2 px = blurR / uResolution;
+          col = (
+            col * 2.0 +
+            texture2D(tDiffuse, vUv + vec2( px.x,  px.y)).rgb +
+            texture2D(tDiffuse, vUv + vec2(-px.x,  px.y)).rgb +
+            texture2D(tDiffuse, vUv + vec2( px.x, -px.y)).rgb +
+            texture2D(tDiffuse, vUv + vec2(-px.x, -px.y)).rgb
+          ) / 6.0;
+        }
+      }
+      // Subtle filmic golden-hour split-tone (warm highlights, cool shadows)
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col * vec3(0.96, 0.98, 1.04), col * vec3(1.05, 1.01, 0.95), smoothstep(0.15, 0.75, lum));
+      vec2 dv = vUv - 0.5;
+      float vig = 1.0 - dot(dv, dv) * uVignette * 1.45;
+      col *= clamp(vig, 0.58, 1.0);
       float g = (hash(vUv * 800.0 + fract(uTime)) - 0.5) * uGrain;
       col += g;
       gl_FragColor = vec4(col, 1.0);
@@ -122,20 +141,19 @@ const settingsClose = $("settings-close");
 const chkPost = $("chk-post");
 const chkStreets = $("chk-streets");
 
-let renderer, scene, camera, composer, bloomPass, gradePass;
+let renderer, scene, camera, composer, bloomPass, gradePass, smaaPass;
 let sunLight, skySys, faunaSys, vegSys;
 let demMeta, demHeights, demRiver, demN = 1024;
 let heroOrigin = new THREE.Vector3();
 let waterMat, streetUniform = { value: 0.0 };
 let audio = new IceAgeAudio();
 
-// Quality & Camera State
 let quality = "high";
 let usePostFx = true;
 let ghostStreets = false;
 let audioMuted = false;
 let started = false;
-let camMode = "intro"; // "intro" | "orbit" | "walk" | "mammoth"
+let camMode = "intro";
 let introTime = 0;
 const INTRO_DURATION = 22.0;
 
@@ -143,7 +161,6 @@ const orbit = { az: -0.92, pol: 1.24, dist: 34, tx: 0, tz: 0, targetAz: -0.92, t
 const walker = { x: 0, z: 16, yaw: 0.15, pitch: 0.04, joyX: 0, joyY: 0 };
 let hotspotEls = {};
 
-// Decode 1024x1024 RG 16-bit heightmap + B river mask
 async function loadDEM() {
   const [meta, img] = await Promise.all([
     fetch("./assets/terrain_1024_meta.json").then((r) => r.json()),
@@ -190,7 +207,6 @@ function getElevMetersAt(x, z) {
     demHeights[y0 * demN + x0 + 1] * dx * (1 - dy) +
     demHeights[(y0 + 1) * demN + x0] * (1 - dx) * dy +
     demHeights[(y0 + 1) * demN + x0 + 1] * dx * dy;
-  // Subtle natural river bank carving along Coyote Creek
   const r = demRiver[y0 * demN + x0];
   return h - r * r * 6.5;
 }
@@ -213,20 +229,23 @@ function loadTex(url, isColor = true) {
   return t;
 }
 
-// Build physically based CC0 Poly Haven terrain material with slope/height splat, triplanar cliffs & Ghost Modern Streets!
+// 1K Poly Haven CC0 PBR Terrain (Diffuse + Normal + Roughness + Macro Anti-Tiling + Triplanar Cliffs + Ghost Streets!)
 function createPBRTerrainMaterial(sunDir) {
-  const grassDiff  = loadTex("./assets/textures/grass_diff.jpg", true);
-  const grassNor   = loadTex("./assets/textures/grass_nor.jpg", false);
-  const rockDiff   = loadTex("./assets/textures/rock_diff.jpg", true);
-  const gravelDiff = loadTex("./assets/textures/gravel_diff.jpg", true);
-  const snowDiff   = loadTex("./assets/textures/snow_diff.jpg", true);
+  const grassDiff  = loadTex("./assets/textures/grass_diff_1k.jpg", true);
+  const grassNor   = loadTex("./assets/textures/grass_nor_1k.jpg", false);
+  const grassRough = loadTex("./assets/textures/grass_rough_1k.jpg", false);
+  const rockDiff   = loadTex("./assets/textures/rock_diff_1k.jpg", true);
+  const gravelDiff = loadTex("./assets/textures/gravel_diff_1k.jpg", true);
+  const snowDiff   = loadTex("./assets/textures/snow_diff_1k.jpg", true);
 
   const mat = new THREE.MeshStandardMaterial({
     map: grassDiff,
     normalMap: grassNor,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughness: 0.90,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughnessMap: grassRough,
+    roughness: 0.92,
     metalness: 0.02,
+    envMapIntensity: 0.72,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -273,14 +292,15 @@ function createPBRTerrainMaterial(sunDir) {
         varying vec3 vWNorm;
       `)
       .replace("#include <map_fragment>", `
-        // Dual-scale anti-tiling PBR splat across Grassland, Sage/Soil, Triplanar Cliff Rock, River Gravel & Alpine Snow
-        vec2 uvNear = vWPos.xz * 0.085;
-        vec2 uvFar  = vWPos.xz * 0.014;
-        vec3 gCol = mix(texture2D(map, uvNear).rgb, texture2D(map, uvFar).rgb, 0.45);
-        // Warm golden-olive California Ice Age grassland tint
-        gCol *= vec3(1.08, 1.04, 0.72);
+        // Dual-scale + rotated macro anti-tiling so no repetition is ever visible
+        vec2 uvNear = vWPos.xz * 0.095;
+        vec2 uvMid  = mat2(0.8, 0.6, -0.6, 0.8) * (vWPos.xz * 0.022);
+        vec2 uvMacro = vWPos.xz * 0.0045;
+        vec3 gCol = mix(texture2D(map, uvNear).rgb, texture2D(map, uvMid).rgb, 0.44);
+        float macro = 0.84 + 0.32 * sin(uvMacro.x * 6.0 + cos(uvMacro.y * 5.0));
+        gCol *= vec3(1.06, 1.02, 0.72) * macro;
 
-        // Triplanar cliff rock sampling on steeper slopes
+        // Triplanar 1K cliff rock sampling on steep slopes
         vec3 bw = abs(normalize(vWNorm));
         bw = pow(bw, vec3(4.0));
         bw /= (bw.x + bw.y + bw.z + 0.001);
@@ -289,18 +309,16 @@ function createPBRTerrainMaterial(sunDir) {
         vec3 rZ = texture2D(uRockDiff, vWPos.xy * 0.032).rgb;
         vec3 rockCol = rX * bw.x + rY * bw.y + rZ * bw.z;
 
-        vec3 gravCol = texture2D(uGravelDiff, uvNear * 1.15).rgb;
-        vec3 snowCol = texture2D(uSnowDiff, uvFar * 1.8).rgb * vec3(1.1, 1.12, 1.16);
+        vec3 gravCol = texture2D(uGravelDiff, uvNear * 1.1).rgb;
+        vec3 snowCol = texture2D(uSnowDiff, uvMid * 1.6).rgb * vec3(1.08, 1.10, 1.15);
 
         float slope = 1.0 - clamp(normalize(vWNorm).y, 0.0, 1.0);
-        vec3 splat = mix(gCol, gravCol * vec3(1.05, 0.96, 0.80), smoothstep(140.0, 520.0, vElevM) * 0.55);
+        vec3 splat = mix(gCol, gravCol * vec3(1.04, 0.95, 0.78), smoothstep(140.0, 520.0, vElevM) * 0.55);
         splat = mix(splat, rockCol, smoothstep(0.16, 0.42, slope));
-        splat = mix(splat, gravCol * 0.82, smoothstep(0.18, 0.65, vRiver));
-        // Snow-capped Santa Ana Mountains (> 920 m)
+        splat = mix(splat, gravCol * 0.80, smoothstep(0.16, 0.62, vRiver));
         float snowMask = smoothstep(640.0, 1020.0, vElevM) * (1.0 - smoothstep(0.38, 0.75, slope));
         splat = mix(splat, snowCol, snowMask);
 
-        // Optional Ghost Modern Cypress Street Grid overlay
         if (uStreets > 0.05 && vElevM > -5.0 && vElevM < 75.0) {
           vec2 rel = (vWPos.xz - uHeroPos.xz) * 0.065;
           vec2 gf = abs(fract(rel) - 0.5);
@@ -308,15 +326,13 @@ function createPBRTerrainMaterial(sunDir) {
           float radFade = smoothstep(260.0, 60.0, length(vWPos.xz - uHeroPos.xz));
           splat = mix(splat, vec3(0.35, 0.92, 1.0), line * radFade * uStreets * 0.85);
         }
-
         diffuseColor.rgb *= splat;
       `)
       .replace("#include <dithering_fragment>", `
-        // Physically inspired aerial perspective + height fog
         float camDist = length(cameraPosition - vWPos);
         float fogF = 1.0 - exp(-pow(camDist * 0.00055, 1.40));
         float sunGlow = pow(max(dot(normalize(vWPos - cameraPosition), normalize(uSunDir)), 0.0), 6.0);
-        vec3 fogTint = mix(uFogCol, vec3(1.0, 0.84, 0.58), sunGlow * 0.55);
+        vec3 fogTint = mix(uFogCol, vec3(1.0, 0.84, 0.58), sunGlow * 0.52);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, clamp(fogF * 0.88, 0.0, 0.92));
         #include <dithering_fragment>
       `);
@@ -344,7 +360,6 @@ function buildTerrainGeometry(span, segs, centerX, centerZ) {
   return geo;
 }
 
-// Flowing Pleistocene Coyote Creek River + Distant -120 m Ice Age Pacific Ocean
 function createWaterSystems(sunDir) {
   waterMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -361,7 +376,7 @@ function createWaterSystems(sunDir) {
       void main() {
         vUv = uv;
         vec3 p = position;
-        p.y += sin(p.x * 0.45 + uTime * 2.2) * 0.04 + cos(p.z * 0.35 - uTime * 1.8) * 0.03;
+        p.y += sin(p.x * 0.45 + uTime * 2.2) * 0.03 + cos(p.z * 0.35 - uTime * 1.8) * 0.025;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -374,40 +389,36 @@ function createWaterSystems(sunDir) {
       varying vec3 vWPos;
       varying vec2 vUv;
       void main() {
-        // Dual-layer flowing water normal ripples
         float r1 = sin(vWPos.x * 0.9 + vWPos.z * 0.6 - uTime * 2.6);
         float r2 = cos(vWPos.x * 1.4 - vWPos.z * 1.1 - uTime * 3.4);
-        vec3 N = normalize(vec3((r1 + r2) * 0.08, 1.0, (r1 - r2) * 0.08));
+        vec3 N = normalize(vec3((r1 + r2) * 0.07, 1.0, (r1 - r2) * 0.07));
         vec3 V = normalize(cameraPosition - vWPos);
         vec3 L = normalize(uSunDir);
         float fresnel = pow(1.0 - max(dot(V, N), 0.0), 3.2);
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 90.0) * 1.6;
+        float spec = pow(max(dot(N, H), 0.0), 96.0) * 1.75;
 
         vec3 deepCol = vec3(0.04, 0.16, 0.24);
         vec3 skyRefl = vec3(0.32, 0.50, 0.68);
-        float glint = pow(max(sin(vWPos.x * 2.7 + sin(vWPos.z * 1.9) - uTime * 3.1) * cos(vWPos.z * 3.3 - vWPos.x * 1.2 + uTime * 2.4), 0.0), 6.0) * 0.42;
+        float glint = pow(max(dot(N, H), 0.0), 28.0) * 0.25;
         vec3 col = mix(deepCol, skyRefl, clamp(0.14 + fresnel * 0.65, 0.0, 0.82));
         col += vec3(1.0, 0.86, 0.56) * (spec + glint);
 
-        // Bankside foam along river edges
-        float edge = smoothstep(0.36, 0.50, abs(vUv.x - 0.5));
-        col = mix(col, vec3(0.92, 0.94, 0.90), edge * 0.45);
+        float edge = smoothstep(0.37, 0.50, abs(vUv.x - 0.5));
+        col = mix(col, vec3(0.90, 0.92, 0.88), edge * 0.42);
 
         float dist = length(cameraPosition - vWPos);
-        float fogF = 1.0 - exp(-pow(dist * 0.00088, 1.45));
+        float fogF = 1.0 - exp(-pow(dist * 0.00055, 1.40));
         col = mix(col, uFogCol, clamp(fogF * 0.88, 0.0, 0.92));
         gl_FragColor = vec4(col, 0.88);
       }
     `,
   });
 
-  // Build smooth curved river ribbon along real Coyote Creek points from demMeta!
   const pts = demMeta.river_pts.map((rp) => {
     const x = (rp.u - 0.5) * WORLD_SPAN;
     const z = (rp.v - 0.5) * WORLD_SPAN;
-    const y = getHeightAt(x, z) + 0.55;
-    return new THREE.Vector3(x, y, z);
+    return new THREE.Vector3(x, getHeightAt(x, z) + 0.55, z);
   });
   const curve = new THREE.CatmullRomCurve3(pts);
   const segs = 120;
@@ -434,7 +445,6 @@ function createWaterSystems(sunDir) {
   rGeo.computeVertexNormals();
   scene.add(new THREE.Mesh(rGeo, waterMat));
 
-  // Distant -120 m Ice Age Pacific Ocean plane!
   const oceanGeo = new THREE.PlaneGeometry(WORLD_SPAN * 1.4, WORLD_SPAN * 1.4, 24, 24);
   oceanGeo.rotateX(-Math.PI / 2);
   const ocean = new THREE.Mesh(oceanGeo, waterMat);
@@ -450,11 +460,13 @@ function applyQuality(q) {
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  gradePass.uniforms.uResolution.value.set(window.innerWidth * dpr, window.innerHeight * dpr);
 
   if (vegSys) vegSys.setDensity(q === "ultra" ? 60000 : q === "high" ? 36000 : 16000);
   if (skySys) skySys.mat.uniforms.uCloudQuality.value = q === "medium" ? 0.6 : 1.0;
   usePostFx = q !== "medium" && chkPost.checked;
-  if (bloomPass) bloomPass.strength = q === "ultra" ? 0.36 : 0.24;
+  if (bloomPass) bloomPass.strength = q === "ultra" ? 0.30 : 0.22;
+  if (smaaPass) smaaPass.enabled = q === "ultra";
 }
 
 function setMode(m) {
@@ -464,15 +476,17 @@ function setMode(m) {
   modeMammoth.classList.toggle("active", m === "mammoth");
   walkPad.classList.toggle("hidden", m !== "walk");
   cinemaBar.classList.toggle("hidden", m !== "intro");
+  if (gradePass) gradePass.uniforms.uDof.value = m === "mammoth" ? 1.0 : 0.0;
   if (m === "walk") {
-    walker.x = heroOrigin.x - 4;
-    walker.z = heroOrigin.z + 12;
-    walker.yaw = 0.25;
-    walker.pitch = 0.03;
+    const hm = faunaSys.heroMammoth;
+    walker.x = hm.x + Math.sin(hm.dir + 0.45) * 14;
+    walker.z = hm.z + Math.cos(hm.dir + 0.45) * 14;
+    walker.yaw = Math.atan2(hm.x - walker.x, hm.z - walker.z);
+    walker.pitch = 0.06;
   } else if (m === "orbit") {
-    orbit.targetTx = heroOrigin.x + 4;
-    orbit.targetTz = heroOrigin.z - 6;
-    orbit.targetDist = 36;
+    orbit.targetTx = heroOrigin.x + 6;
+    orbit.targetTz = heroOrigin.z - 12;
+    orbit.targetDist = 38;
     orbit.targetPol = 1.24;
     orbit.targetAz = -0.88;
   }
@@ -488,26 +502,33 @@ function openInfo(pt) {
 }
 
 async function boot() {
+  btnEnter.textContent = "LOADING HD TERRAIN & MODELS…";
   await loadDEM();
 
-  // Golden-hour sun low in the western/southwestern sky casting long dramatic shadows across Cypress toward Santa Ana Mountains!
   const sunDir = new THREE.Vector3(-0.78, 0.24, 0.56).normalize();
 
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping || THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.02;
   renderer.setSize(window.innerWidth, window.innerHeight);
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.35, 3200);
+  camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.35, 3200);
 
-  // Physically based Sky + Layered Volumetric-Style Clouds
+  // Load Real Poly Haven CC0 Golden-Hour HDRI for Image-Based Lighting (IBL) & reflections!
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rgbeLoader = new RGBELoader();
+  const hdrTex = await rgbeLoader.loadAsync("./assets/hdri/spruit_sunrise_1k.hdr");
+  const envRT = pmrem.fromEquirectangular(hdrTex);
+  scene.environment = envRT.texture;
+  hdrTex.dispose();
+  pmrem.dispose();
+
   skySys = createAtmosphereSky(scene, sunDir);
 
-  // Golden-Hour Directional Sun + Real Shadow Map + Hemisphere Sky/Ground Bounce
-  sunLight = new THREE.DirectionalLight(0xffdfb0, 3.2);
+  sunLight = new THREE.DirectionalLight(0xffdfb0, 2.9);
   sunLight.position.copy(heroOrigin).addScaledVector(sunDir, 180);
   sunLight.target.position.copy(heroOrigin);
   sunLight.castShadow = true;
@@ -519,10 +540,8 @@ async function boot() {
   sunLight.shadow.camera.top = sBound; sunLight.shadow.camera.bottom = -sBound;
   sunLight.shadow.bias = -0.0005;
   scene.add(sunLight, sunLight.target);
+  scene.add(new THREE.HemisphereLight(0x8bb8e8, 0x6b5a3e, 0.55));
 
-  scene.add(new THREE.HemisphereLight(0x8bb8e8, 0x6b5a3e, 0.95));
-
-  // Two-Tier Real Terrain (Ultra-dense 340m inner hero basin + 2200m full horizon to Santa Ana Mountains & -120m ocean!)
   const terrainMat = createPBRTerrainMaterial(sunDir);
   const outerTerrain = new THREE.Mesh(buildTerrainGeometry(WORLD_SPAN, 220, 0, 0), terrainMat);
   outerTerrain.receiveShadow = true;
@@ -533,36 +552,39 @@ async function boot() {
   innerTerrain.receiveShadow = true;
   scene.add(innerTerrain);
 
-  // Flowing Coyote Creek River + Distant -120m Ice Age Ocean
   createWaterSystems(sunDir);
 
-  // Tasteful Cypress 90630 Ground Marker
-  const mark = new THREE.Group();
-  mark.position.set(heroOrigin.x, heroOrigin.y + 0.08, heroOrigin.z);
+  // Cypress 90630 Ground Marker
   const mRing = new THREE.Mesh(
     new THREE.RingGeometry(1.1, 1.35, 32),
-    new THREE.MeshBasicMaterial({ color: 0x67e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
+    new THREE.MeshBasicMaterial({ color: 0x67e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
   );
   mRing.rotation.x = -Math.PI / 2;
-  mark.add(mRing);
-  scene.add(mark);
+  mRing.position.set(heroOrigin.x, heroOrigin.y + 0.08, heroOrigin.z);
+  scene.add(mRing);
 
-  // AAA GPU-Instanced Grass (60k blades max) + Multi-Branch Organic Oaks & Willows
-  vegSys = createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigin, sunDir, 60000);
+  // Shared GLTF + Draco Loader for ALL real 3D fauna & Poly Haven vegetation!
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath("./lib/draco/");
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setDRACOLoader(dracoLoader);
 
-  // Sculpted, Rigged & Animated Ice Age Fauna (7 Mammoths, 8 Bison, 3 Sloths, 4 Dire Wolves, 5 Condors)
-  faunaSys = createIceAgeFauna(scene, getHeightAt, heroOrigin);
+  [vegSys, faunaSys] = await Promise.all([
+    createIceAgeVegetation(scene, gltfLoader, getHeightAt, getRiverAt, heroOrigin, sunDir, 60000),
+    createIceAgeFauna(scene, gltfLoader, getHeightAt, heroOrigin),
+  ]);
 
-  // Post-Processing Composer (Bloom + Filmic Grain/Vignette + AgX Output)
+  // Film-Style Post-Processing: Render -> Bloom -> Grade/DoF/Grain/Vignette -> SMAA -> AgX Output
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.84);
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.24, 0.55, 0.86);
   composer.addPass(bloomPass);
   gradePass = new ShaderPass(CinematicGradeShader);
   composer.addPass(gradePass);
+  smaaPass = new SMAAPass(window.innerWidth, window.innerHeight);
+  composer.addPass(smaaPass);
   composer.addPass(new OutputPass());
 
-  // Build Tappable Info Point Pins
   for (const pt of INFO_POINTS) {
     const el = document.createElement("button");
     el.type = "button";
@@ -571,14 +593,12 @@ async function boot() {
     el.addEventListener("click", (e) => { e.stopPropagation(); openInfo(pt); });
     hotspotLayer.appendChild(el);
     const wx = heroOrigin.x + pt.dx, wz = heroOrigin.z + pt.dz;
-    hotspotEls[pt.id] = { el, pos: new THREE.Vector3(wx, getHeightAt(wx, wz) + 3.2, wz) };
+    hotspotEls[pt.id] = { el, pos: new THREE.Vector3(wx, getHeightAt(wx, wz) + 3.4, wz) };
   }
 
-  // Auto-detect quality preset (High default for smooth 60fps on S24 Ultra)
   const autoQ = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ? "medium" : "high";
   applyQuality(autoQ);
 
-  // Ready!
   btnEnter.disabled = false;
   btnEnter.textContent = "ENTER THE ICE AGE";
   bindEvents();
@@ -625,10 +645,8 @@ function bindEvents() {
   settingsModal.addEventListener("click", (e) => { if (e.target === settingsModal) settingsModal.classList.add("hidden"); });
   document.querySelectorAll(".preset-btn").forEach((b) => b.addEventListener("click", () => applyQuality(b.dataset.q)));
   chkPost.addEventListener("change", () => { usePostFx = chkPost.checked; });
-
   infoClose.addEventListener("click", () => infoCard.classList.add("hidden"));
 
-  // Orbit / Walk Look Touch Controls
   let ptrs = new Map(), lastX = 0, lastY = 0, lastD = 0;
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -666,7 +684,6 @@ function bindEvents() {
     if (camMode === "orbit") orbit.targetDist = Math.max(10, Math.min(180, orbit.targetDist + e.deltaY * 0.05));
   }, { passive: true });
 
-  // Ground Walk Touch Joystick
   let joyId = null, joyCx = 0, joyCy = 0;
   walkPad.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
@@ -697,7 +714,6 @@ function bindEvents() {
     composer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // Automation hooks for Ultra hero screenshots & Trailer capture!
   window.__ICE_AGE = {
     enter: () => { btnEnter.click(); btnSkip.click(); },
     setQuality: (q) => applyQuality(q),
@@ -708,16 +724,17 @@ function bindEvents() {
       if (name === "wide") {
         setMode("orbit");
         orbit.tx = orbit.targetTx = heroOrigin.x + 8;
-        orbit.tz = orbit.targetTz = heroOrigin.z - 12;
-        orbit.az = orbit.targetAz = -1.05;
-        orbit.pol = orbit.targetPol = 1.28;
-        orbit.dist = orbit.targetDist = 52;
+        orbit.tz = orbit.targetTz = heroOrigin.z - 14;
+        orbit.az = orbit.targetAz = -0.95;
+        orbit.pol = orbit.targetPol = 1.26;
+        orbit.dist = orbit.targetDist = 48;
       } else if (name === "ground_herd") {
         setMode("walk");
         const hm = faunaSys.heroMammoth;
-        walker.x = hm.x - 14; walker.z = hm.z + 14;
+        walker.x = hm.x + Math.sin(hm.dir + 0.42) * 14.5;
+        walker.z = hm.z + Math.cos(hm.dir + 0.42) * 14.5;
         walker.yaw = Math.atan2(hm.x - walker.x, hm.z - walker.z);
-        walker.pitch = 0.07;
+        walker.pitch = 0.08;
       } else if (name === "mammoth_closeup") {
         setMode("mammoth");
       } else if (name === "river") {
@@ -731,8 +748,8 @@ function bindEvents() {
         orbit.dist = orbit.targetDist = 34;
       } else if (name === "sky") {
         setMode("walk");
-        walker.x = heroOrigin.x + 2; walker.z = heroOrigin.z + 8;
-        walker.yaw = -2.35; walker.pitch = 0.30;
+        walker.x = heroOrigin.x + 2; walker.z = heroOrigin.z + 10;
+        walker.yaw = -2.25; walker.pitch = 0.28;
       } else if (name === "info") {
         setMode("orbit");
         toggleStreets(true);
@@ -754,7 +771,6 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
-  // Live FPS counter
   fpsFrames++;
   const now = performance.now();
   if (now - fpsLast >= 600) {
@@ -769,7 +785,6 @@ function animate() {
   faunaSys.update(elapsed, dt);
 
   if (!started) {
-    // Gentle atmospheric preview behind start screen
     const a = -0.9 + elapsed * 0.06;
     camera.position.set(heroOrigin.x + Math.sin(a) * 42, heroOrigin.y + 14, heroOrigin.z + Math.cos(a) * 42);
     camera.lookAt(heroOrigin.x + 6, heroOrigin.y + 3, heroOrigin.z - 8);
@@ -777,7 +792,6 @@ function animate() {
     introTime += dt;
     const t = Math.min(1, introTime / INTRO_DURATION);
     const s = t * t * (3 - 2 * t);
-    // Sweeping documentary fly-in from high valley -> low over river & mammoths -> Cypress
     const cx = heroOrigin.x + THREE.MathUtils.lerp(-95, -24, s);
     const cz = heroOrigin.z + THREE.MathUtils.lerp(115, 22, s);
     const cy = getHeightAt(cx, cz) + THREE.MathUtils.lerp(62, 11, s);
@@ -803,11 +817,12 @@ function animate() {
       walker.z + Math.cos(walker.yaw) * Math.cos(walker.pitch) * 20
     );
   } else if (camMode === "mammoth") {
+    // Nature-documentary 3/4 front-lit hero portrait of the rigged Columbian Mammoth!
     const hm = faunaSys.heroMammoth;
     const mx = hm.x, mz = hm.z, my = getHeightAt(mx, mz);
     const ang = hm.dir - 0.52;
-    camera.position.set(mx + Math.cos(ang) * 11.8, my + 2.75, mz + Math.sin(ang) * 11.8);
-    camera.lookAt(mx + Math.cos(hm.dir) * 1.4, my + 2.65, mz + Math.sin(hm.dir) * 1.4);
+    camera.position.set(mx + Math.sin(ang) * 11.4, my + 2.65, mz + Math.cos(ang) * 11.4);
+    camera.lookAt(mx + Math.sin(hm.dir) * 1.2, my + 2.35, mz + Math.cos(hm.dir) * 1.2);
   } else {
     const e = Math.min(1, dt * 5.0);
     orbit.az += (orbit.targetAz - orbit.az) * e;
@@ -822,7 +837,6 @@ function animate() {
     camera.lookAt(orbit.tx, getHeightAt(orbit.tx, orbit.tz) + 2.5, orbit.tz);
   }
 
-  // Project Tappable Info Hotspots
   const showPins = started && camMode === "orbit";
   const w = window.innerWidth, h = window.innerHeight;
   for (const [id, obj] of Object.entries(hotspotEls)) {

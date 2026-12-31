@@ -1,42 +1,113 @@
 import * as THREE from "../lib/three.module.min.js";
 
-function createLeafCardTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, 256, 256);
-  ctx.strokeStyle = "#4a3822";
-  ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(128, 250); ctx.quadraticCurveTo(122, 145, 134, 34); ctx.stroke();
-  for (let i = 0; i < 42; i++) {
-    const a = (i / 42) * Math.PI * 2 + (i % 3) * 0.28;
-    const r = 24 + (i % 5) * 19;
-    const x = 128 + Math.cos(a) * r * 0.92;
-    const y = 122 + Math.sin(a) * r * 0.88;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(a + 0.35);
-    const g = 88 + (i % 4) * 18;
-    ctx.fillStyle = `rgb(${46 + (i % 3) * 12}, ${g}, ${34 + (i % 3) * 7})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 17, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function enableShadows(root) {
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) {
+        if (o.material.map) o.material.alphaTest = o.material.transparent ? 0.35 : 0.0;
+        o.material.side = THREE.DoubleSide;
+      }
+    }
+  });
 }
 
-export function createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigin, sunDir, maxGrass = 60000) {
-  const bladeGeo = new THREE.PlaneGeometry(0.11, 1.05, 1, 5);
-  bladeGeo.translate(0, 0.525, 0);
+export async function createIceAgeVegetation(scene, loader, getHeightAt, getRiverAt, heroOrigin, sunDir, maxGrass = 60000) {
+  let seed = 1337;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  // 1) Load ALL 5 Real Photo-Scanned Poly Haven CC0 3D Nature Models!
+  const [tree1, tree2, shrubGltf, grassGltf, boulderGltf] = await Promise.all([
+    loader.loadAsync("./assets/models/tree_small_02.glb"),
+    loader.loadAsync("./assets/models/island_tree_01.glb"),
+    loader.loadAsync("./assets/models/shrub_01.glb"),
+    loader.loadAsync("./assets/models/grass_medium_01.glb"),
+    loader.loadAsync("./assets/models/boulder_01.glb"),
+  ]);
+
+  const propsGroup = new THREE.Group();
+
+  // Place 24 real photo-scanned oaks/willows along Coyote Creek & foothills
+  let placedTrees = 0;
+  for (let i = 0; i < 200 && placedTrees < 24; i++) {
+    const r = 20 + rand() * 135;
+    const th = rand() * Math.PI * 2;
+    const wx = heroOrigin.x + Math.cos(th) * r;
+    const wz = heroOrigin.z + Math.sin(th) * r;
+    const riv = getRiverAt(wx, wz);
+    if (riv > 0.42) continue;
+    if (riv < 0.08 && rand() > 0.35) continue;
+    const wy = getHeightAt(wx, wz);
+    if (wy < -2) continue;
+
+    const src = (placedTrees % 2 === 0 ? tree1.scene : tree2.scene).clone(true);
+    enableShadows(src);
+    const sc = (placedTrees % 2 === 0 ? 1.35 : 0.95) * (0.85 + rand() * 0.55);
+    src.scale.setScalar(sc);
+    src.position.set(wx, wy - 0.15, wz);
+    src.rotation.y = rand() * Math.PI * 2;
+    propsGroup.add(src);
+    placedTrees++;
+  }
+
+  // Place 34 real photo-scanned coastal sage shrubs (shrub_01.glb)
+  for (let i = 0; i < 34; i++) {
+    const r = 10 + rand() * 95;
+    const th = rand() * Math.PI * 2;
+    const wx = heroOrigin.x + Math.cos(th) * r;
+    const wz = heroOrigin.z + Math.sin(th) * r;
+    if (getRiverAt(wx, wz) > 0.35) continue;
+    const wy = getHeightAt(wx, wz);
+    const sh = shrubGltf.scene.clone(true);
+    enableShadows(sh);
+    sh.scale.setScalar(1.1 + rand() * 0.9);
+    sh.position.set(wx, wy - 0.08, wz);
+    sh.rotation.y = rand() * Math.PI * 2;
+    propsGroup.add(sh);
+  }
+
+  // Place 22 real photo-scanned river boulders (boulder_01.glb)
+  for (let i = 0; i < 22; i++) {
+    const r = 12 + rand() * 85;
+    const th = rand() * Math.PI * 2;
+    const wx = heroOrigin.x + Math.cos(th) * r;
+    const wz = heroOrigin.z + Math.sin(th) * r;
+    const wy = getHeightAt(wx, wz);
+    const b = boulderGltf.scene.clone(true);
+    enableShadows(b);
+    b.scale.setScalar(0.55 + rand() * 0.95);
+    b.position.set(wx, wy - 0.25, wz);
+    b.rotation.set(rand() * 0.3, rand() * Math.PI * 2, rand() * 0.3);
+    propsGroup.add(b);
+  }
+
+  // Place 45 real photo-scanned 3D grass clumps (grass_medium_01.glb) around the hero foreground & mammoth herd!
+  for (let i = 0; i < 45; i++) {
+    const r = 2 + Math.pow(rand(), 0.7) * 34;
+    const th = rand() * Math.PI * 2;
+    const wx = heroOrigin.x + 4 + Math.cos(th) * r;
+    const wz = heroOrigin.z - 8 + Math.sin(th) * r;
+    if (getRiverAt(wx, wz) > 0.32) continue;
+    const wy = getHeightAt(wx, wz);
+    const gc = grassGltf.scene.clone(true);
+    enableShadows(gc);
+    gc.scale.setScalar(1.5 + rand() * 1.1);
+    gc.position.set(wx, wy - 0.05, wz);
+    gc.rotation.y = rand() * Math.PI * 2;
+    propsGroup.add(gc);
+  }
+
+  scene.add(propsGroup);
+
+  // 2) Dense GPU-Instanced Tapered Golden-Olive Steppe Grass Meadow (60,000 blades, natural curved tufts, wind sway + distance fade!)
+  const bladeGeo = new THREE.PlaneGeometry(0.065, 0.85, 1, 5);
+  bladeGeo.translate(0, 0.425, 0);
   const pos = bladeGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const t = y / 1.05;
-    pos.setX(i, pos.getX(i) * (1.0 - t * 0.88));
-    pos.setZ(i, t * t * 0.24);
+    const t = pos.getY(i) / 0.85;
+    pos.setX(i, pos.getX(i) * Math.pow(1.0 - t, 1.35)); // Sharp natural taper!
+    pos.setZ(i, t * t * 0.28);
   }
   bladeGeo.computeVertexNormals();
 
@@ -51,23 +122,20 @@ export function createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigi
   const angles  = new Float32Array(maxGrass);
   const tints   = new Float32Array(maxGrass);
 
-  let seed = 1337;
-  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-
   let placed = 0, tries = 0;
   while (placed < maxGrass && tries < maxGrass * 3) {
     tries++;
-    const r = Math.pow(rand(), 0.72) * 145;
+    const r = Math.pow(rand(), 0.72) * 140;
     const theta = rand() * Math.PI * 2;
     const wx = heroOrigin.x + Math.cos(theta) * r;
     const wz = heroOrigin.z + Math.sin(theta) * r;
-    if (getRiverAt(wx, wz) > 0.30) continue; // Keep open river water channel clear!
+    if (getRiverAt(wx, wz) > 0.28) continue;
     const wy = getHeightAt(wx, wz);
     if (wy < -5) continue;
     offsets[placed * 3]     = wx;
     offsets[placed * 3 + 1] = wy - 0.04;
     offsets[placed * 3 + 2] = wz;
-    scales[placed] = 0.45 + rand() * 0.85;
+    scales[placed] = 0.35 + rand() * 0.95;
     angles[placed] = rand() * Math.PI * 2;
     tints[placed]  = rand();
     placed++;
@@ -95,17 +163,19 @@ export function createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigi
       varying float vH;
       varying float vTint;
       varying vec3 vWorldPos;
+      varying float vDistFade;
 
       void main() {
         vH = uv.y;
         vTint = aTint;
-        vec3 p = position * vec3(1.0, aScale, 1.0);
+        float dist = length(cameraPosition - aOffset);
+        vDistFade = smoothstep(145.0, 55.0, dist);
+        vec3 p = position * vec3(1.0, aScale * max(0.01, vDistFade), 1.0);
         float c = cos(aAngle), s = sin(aAngle);
         p = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
 
-        // Travelling golden-hour breeze across the steppe
-        float gust = sin(uTime * 1.9 + aOffset.x * 0.14 + aOffset.z * 0.11) * 0.30
-                   + sin(uTime * 3.5 + aOffset.x * 0.35) * 0.10;
+        float gust = sin(uTime * 1.8 + aOffset.x * 0.14 + aOffset.z * 0.11) * 0.26
+                   + sin(uTime * 3.4 + aOffset.x * 0.35) * 0.09;
         p.x += gust * vH * vH * aScale;
         p.z += gust * 0.42 * vH * vH * aScale;
 
@@ -120,22 +190,24 @@ export function createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigi
       varying float vH;
       varying float vTint;
       varying vec3 vWorldPos;
+      varying float vDistFade;
 
       void main() {
-        // Rich California Ice Age steppe palette: deep olive roots -> warm sage mid -> golden sunlit tips
-        vec3 rootCol = vec3(0.14, 0.17, 0.06);
-        vec3 midCol  = mix(vec3(0.32, 0.36, 0.12), vec3(0.46, 0.38, 0.14), vTint);
-        vec3 tipCol  = mix(vec3(0.68, 0.56, 0.24), vec3(0.84, 0.68, 0.32), vTint);
+        if (vDistFade < 0.04) discard;
+        // Rich photo-matched California golden-olive steppe meadow palette
+        vec3 rootCol = vec3(0.09, 0.11, 0.04);
+        vec3 midCol  = mix(vec3(0.22, 0.27, 0.09), vec3(0.38, 0.31, 0.11), vTint);
+        vec3 tipCol  = mix(vec3(0.56, 0.46, 0.19), vec3(0.76, 0.60, 0.26), vTint);
         vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.52, vH));
-        col = mix(col, tipCol, smoothstep(0.48, 1.0, vH));
+        col = mix(col, tipCol, smoothstep(0.50, 1.0, vH));
 
         vec3 viewDir = normalize(vWorldPos - cameraPosition);
         float backLit = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 3.0);
-        col += vec3(0.85, 0.62, 0.22) * backLit * vH * 0.48;
+        col += vec3(0.82, 0.58, 0.20) * backLit * vH * 0.45;
 
         float dist = length(cameraPosition - vWorldPos);
-        float fog = smoothstep(40.0, 195.0, dist);
-        col = mix(col, uFogCol, fog * 0.62);
+        float fog = smoothstep(40.0, 180.0, dist);
+        col = mix(col, uFogCol, fog * 0.58);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -144,61 +216,6 @@ export function createIceAgeVegetation(scene, getHeightAt, getRiverAt, heroOrigi
   const grassMesh = new THREE.Mesh(instGeo, grassMat);
   grassMesh.frustumCulled = false;
   scene.add(grassMesh);
-
-  // Organic Multi-Branch Coastal Live Oaks & Riverside Willows
-  const treeGroup = new THREE.Group();
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x453526, roughness: 0.94 });
-  const leafTex = createLeafCardTexture();
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: leafTex,
-    alphaTest: 0.32,
-    side: THREE.DoubleSide,
-    roughness: 0.80,
-  });
-
-  let treeCount = 0;
-  for (let i = 0; i < 240 && treeCount < 48; i++) {
-    const r = 18 + rand() * 145;
-    const th = rand() * Math.PI * 2;
-    const wx = heroOrigin.x + Math.cos(th) * r;
-    const wz = heroOrigin.z + Math.sin(th) * r;
-    const riv = getRiverAt(wx, wz);
-    if (riv > 0.42) continue;
-    if (riv < 0.08 && rand() > 0.32) continue;
-
-    const wy = getHeightAt(wx, wz);
-    if (wy < -2) continue;
-    const t = new THREE.Group();
-    t.position.set(wx, wy, wz);
-    const sc = 0.85 + rand() * 0.85;
-    t.scale.setScalar(sc);
-    t.rotation.y = rand() * Math.PI * 2;
-
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, 3.6, 8), barkMat);
-    trunk.position.y = 1.75; trunk.castShadow = true; trunk.receiveShadow = true;
-    t.add(trunk);
-
-    for (let b = 0; b < 4; b++) {
-      const ba = (b / 4) * Math.PI * 2 + 0.3;
-      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.19, 2.5, 6), barkMat);
-      br.position.set(Math.cos(ba) * 0.85, 3.7, Math.sin(ba) * 0.85);
-      br.rotation.z = -Math.cos(ba) * 0.52;
-      br.rotation.x = Math.sin(ba) * 0.52;
-      br.castShadow = true;
-      t.add(br);
-
-      for (let c = 0; c < 3; c++) {
-        const card = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), leafMat);
-        card.position.set(Math.cos(ba) * 1.45, 4.75 + (c % 2) * 0.6, Math.sin(ba) * 1.45);
-        card.rotation.y = (c / 3) * Math.PI;
-        card.castShadow = true;
-        t.add(card);
-      }
-    }
-    treeGroup.add(t);
-    treeCount++;
-  }
-  scene.add(treeGroup);
 
   return {
     grassMesh,
