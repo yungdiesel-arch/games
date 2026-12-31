@@ -180,6 +180,44 @@
     ]
   },
   {
+    "id": "oil_boom",
+    "duration_s": 35.33,
+    "expected": "Just eight miles west of Cypress, a quiet hilltop forever changed Southern California. On June 23, 1921, Royal Dutch Shell struck oil at Alamitos Well Number One atop Signal Hill, igniting one of the richest oil booms on Earth\u2014a field that produced more than one billion barrels by 1984. Nearby, the Port of Long Beach, founded in 1911, grew into a major trade gateway, while just north of Cypress in Buena Park, Walter and Cordelia Knott planted their first twenty acres of berries in 1920.",
+    "heard": "Just eight miles west of Cyprus, a quiet hilltop, forever changed Southern California. On June 23rd, 1921, royal Dutch shell-struck oil at Alameda's well-number one-a-top signal hill, igniting one of the richest oil booms on Earth, a field that produced more than one billion barrels by 1984. Nearby, the poor of Long Beach, founded in 1911, grew into a major trade gateway, while just north of Cyprus and Buena Park, Walter and Cordelia not planted their first 20 acres of berries in 1920.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 5.34,
+        "text": "Just eight miles west of Cyprus, a quiet hilltop, forever changed Southern California."
+      },
+      {
+        "start": 6.1,
+        "end": 13.22,
+        "text": "On June 23rd, 1921, royal Dutch shell-struck oil at Alameda's well-number one-a-top signal"
+      },
+      {
+        "start": 13.22,
+        "end": 19.66,
+        "text": "hill, igniting one of the richest oil booms on Earth, a field that produced more than one billion"
+      },
+      {
+        "start": 19.66,
+        "end": 27.1,
+        "text": "barrels by 1984. Nearby, the poor of Long Beach, founded in 1911, grew into a major trade gateway,"
+      },
+      {
+        "start": 27.1,
+        "end": 33.72,
+        "text": "while just north of Cyprus and Buena Park, Walter and Cordelia not planted their first 20 acres of"
+      },
+      {
+        "start": 33.72,
+        "end": 34.8,
+        "text": "berries in 1920."
+      }
+    ]
+  },
+  {
     "id": "dairy",
     "duration_s": 32.38,
     "expected": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind\u2014giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area the nickname Moo Valley, with about one thousand residents and more than thirteen thousand cows. On July 24, 1956, locals incorporated as Dairy City\u2014before voting 208 to 41 the very next summer to rename it Cypress.",

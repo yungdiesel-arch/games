@@ -7,15 +7,36 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Deep Time: Cypress — 100 Million Years Beneath Your Feet</title>
+  <meta name="description" content="Explore 100 million years beneath Cypress, CA on real 3D elevation data — from Cretaceous seas, Miocene whales, and Ice Age mammoths to Tongva wetlands, 1921 oil derricks, Dairy City, and tonight's live sky." />
+
+  <!-- Open Graph / Social Share Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yungdiesel-arch.github.io/games/deep-time/" />
+  <meta property="og:title" content="Deep Time: Cypress — 100 Million Years Beneath Your Feet" />
+  <meta property="og:description" content="Interactive 3D time machine over Cypress, CA (90630): real terrain, 9 eras, animated wildlife, Then-vs-Now comparisons, local pin drop, live sky, and a verified history quiz." />
+  <meta property="og:image" content="https://yungdiesel-arch.github.io/games/deep-time/assets/og-preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- Twitter / iMessage Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Deep Time: Cypress — 100 Million Years Beneath Your Feet" />
+  <meta name="twitter:description" content="Scrub through 100 million years of Cypress, CA in interactive 3D." />
+  <meta name="twitter:image" content="https://yungdiesel-arch.github.io/games/deep-time/assets/og-preview.jpg" />
+
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <!-- Full-screen 3D WebGL Terrain Viewport -->
   <div id="canvas-wrap">
     <canvas id="scene"></canvas>
-    <div id="landmark-layer" aria-hidden="true"></div>
+    <div id="webgl-fallback" class="webgl-fallback hidden">
+      <img id="fallback-img" src="./assets/art/miocene.jpg" alt="Era illustration" />
+    </div>
+    <div id="landmark-layer" aria-label="3D Landmarks"></div>
   </div>
 
   <!-- Tap-to-Begin Cinematic Start Screen -->
@@ -23,12 +44,17 @@
     <div class="splash-inner">
       <div class="splash-kicker">33.8169° N · 118.0373° W · CYPRESS, CA 90630</div>
       <h1 class="splash-title">DEEP TIME<br/><span>CYPRESS</span></h1>
-      <p class="splash-sub">100 million years beneath your feet — real elevation data from Palos Verdes to the Santa Ana Mountains, brought to life across eight eras.</p>
+      <p class="splash-sub">100 million years beneath your feet — real elevation data from Palos Verdes to the Santa Ana Mountains, brought to life across nine eras.</p>
+      <div class="splash-steps">
+        <span><strong>9 Eras</strong><br/>100 Ma to Tonight</span>
+        <span><strong>Tap Pins</strong><br/>13 Local Landmarks</span>
+        <span><strong>My Spot</strong><br/>Private Local Pin</span>
+      </div>
       <button id="btn-begin" class="btn-begin" type="button">
         <span>BEGIN JOURNEY</span>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
       </button>
-      <div class="splash-note">Tap to enable narrated voiceover &amp; era soundscapes · Drag to orbit 3D terrain</div>
+      <div class="splash-note">Tap to enable narrated voiceover &amp; era soundscapes · Drag to orbit · Works offline</div>
     </div>
   </div>
 
@@ -38,62 +64,127 @@
       <div class="era-pill" id="hud-year">~100 Million Years Ago</div>
       <h2 class="era-heading" id="hud-title">The Cretaceous Forearc Sea</h2>
       <div class="era-sub" id="hud-sub">Deep ocean floor beside rising granite mountains</div>
-      <div id="telemetry" class="telemetry hidden">
+      <div id="telemetry" class="telemetry">
         <span class="dot"></span>
         <span id="telemetry-text">Sea Level: +420 m · Cypress Submerged</span>
       </div>
     </div>
     <div class="hud-actions">
       <button id="btn-tour" class="icon-btn" type="button" title="Auto-Tour" aria-label="Auto-Tour">
-        <svg id="icon-tour" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
       </button>
       <button id="btn-sound" class="icon-btn" type="button" title="Toggle Audio" aria-label="Toggle Audio">
-        <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-        <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <svg id="icon-sound-on" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      </button>
+      <button id="btn-share" class="icon-btn" type="button" title="Share Deep Time: Cypress" aria-label="Share">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
       </button>
       <button id="btn-sources" class="icon-btn" type="button" title="Sources & Data" aria-label="Sources & Data">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       </button>
     </div>
   </header>
+
+  <!-- Right-Side Interactive Tool Rail (Fly Mode, Return to Cypress, My Spot Pin, Quiz) -->
+  <div id="tool-rail" class="tool-rail hidden">
+    <button id="btn-fly" class="rail-btn" type="button" title="Fly Mode (Free Camera & Pan)">
+      <span>✈</span><small>Fly</small>
+    </button>
+    <button id="btn-home" class="rail-btn" type="button" title="Return to Cypress">
+      <span>◎</span><small>Cypress</small>
+    </button>
+    <button id="btn-pin" class="rail-btn" type="button" title="Find My Street (Private Local Pin)">
+      <span>📍</span><small>My Spot</small>
+    </button>
+    <button id="btn-quiz" class="rail-btn" type="button" title="Deep Time Quiz">
+      <span>★</span><small>Quiz</small>
+    </button>
+  </div>
+
+  <!-- Pin Drop Instruction / Status Banner -->
+  <div id="pin-banner" class="pin-banner hidden">
+    <div class="pin-banner-text" id="pin-banner-text">Tap anywhere on the 3D map to drop your private local pin.</div>
+    <button id="btn-pin-clear" class="pin-clear-btn hidden" type="button">Clear</button>
+    <button id="btn-pin-done" class="pin-done-btn" type="button">Done</button>
+  </div>
+
+  <!-- Floating Tappable Landmark Card -->
+  <div id="landmark-card" class="landmark-card hidden" role="dialog" aria-label="Landmark details">
+    <div class="lm-card-head">
+      <div>
+        <div class="lm-card-tag" id="lm-card-tag">1921 Oil Boom</div>
+        <h3 class="lm-card-title" id="lm-card-title">Signal Hill Oil Field</h3>
+      </div>
+      <button id="lm-card-close" class="lm-card-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <p class="lm-card-summary" id="lm-card-summary"></p>
+    <p class="lm-card-fact" id="lm-card-fact"></p>
+    <a class="fact-src" id="lm-card-src" href="#" target="_blank" rel="noopener noreferrer">Source ↗</a>
+  </div>
 
   <!-- Synced Narration Caption Pill -->
   <div id="caption-bar" class="caption-bar hidden" aria-live="polite">
     <span id="caption-text"></span>
   </div>
 
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status"></div>
+
   <!-- Bottom Hero Controls: Story Drawer + Logarithmic Deep-Time Scrubber -->
   <section id="bottom-dock" class="bottom-dock hidden">
-    <!-- Expandable Story Drawer -->
     <div id="story-drawer" class="story-drawer collapsed">
       <button id="drawer-handle" class="drawer-handle" type="button" aria-expanded="false">
         <span class="handle-bar"></span>
         <span class="handle-label">
-          <span id="drawer-toggle-text">Explore Era · Illustration &amp; Verified Facts</span>
+          <span id="drawer-toggle-text">Explore Era · Art, Then-vs-Now &amp; Facts</span>
           <svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg>
         </span>
       </button>
 
       <div class="drawer-body">
-        <!-- Matte Painting Card -->
-        <div class="art-card" id="art-card">
-          <img id="era-art" src="./assets/art/cretaceous.jpg" alt="Era illustration" loading="lazy" />
-          <div class="art-overlay">
-            <span class="art-tag">Original Matte Painting · Tap to Expand</span>
+        <!-- Matte Painting / Then-vs-Now Swipe Card -->
+        <div class="art-wrap">
+          <div class="art-card" id="art-card">
+            <img id="era-art" src="./assets/art/cretaceous.jpg" alt="Era illustration" />
+            <!-- Then vs Now Overlay (modern_day.jpg clipped by slider) -->
+            <div id="tvn-now-wrap" class="tvn-now-wrap hidden">
+              <img id="tvn-now-img" src="./assets/art/modern_day.jpg" alt="Modern-day Cypress vista" />
+            </div>
+            <div id="tvn-divider" class="tvn-divider hidden">
+              <span class="tvn-knob">↔</span>
+            </div>
+            <div id="tvn-labels" class="tvn-labels hidden">
+              <span id="tvn-then-lbl">THEN</span>
+              <span>TODAY</span>
+            </div>
+            <input id="tvn-range" class="tvn-range hidden" type="range" min="5" max="95" value="50" aria-label="Then vs Now comparison slider" />
+            <div class="art-overlay" id="art-overlay">
+              <span class="art-tag">Original Matte Painting · Tap to Expand</span>
+            </div>
+          </div>
+          <div class="art-mode-row" id="art-mode-row">
+            <button id="btn-tvn-toggle" class="tvn-toggle-btn hidden" type="button">⇄ Compare Then vs Now</button>
           </div>
         </div>
 
         <!-- Narration Player -->
         <div class="audio-row">
           <button id="btn-narrate" class="narrate-btn" type="button">
-            <svg id="narrate-play-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
-            <svg id="narrate-pause-icon" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <svg id="narrate-play-icon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+            <svg id="narrate-pause-icon" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
             <span id="narrate-label">Listen to Narration</span>
           </button>
           <div class="audio-progress-wrap">
             <div class="audio-progress-bar" id="audio-progress"></div>
           </div>
           <span class="audio-time" id="audio-time">0:00</span>
+        </div>
+
+        <!-- "What Was Here?" Depth Panel -->
+        <div class="depth-section">
+          <div class="depth-heading">What Was Here?</div>
+          <div class="depth-grid" id="depth-grid"></div>
         </div>
 
         <!-- Future Sea-Level Rise Interactive Panel (Tonight Era Only) -->
@@ -109,7 +200,7 @@
             <button type="button" data-slr="1.5">2100 (+5 ft)</button>
             <button type="button" data-slr="3.7">2150 (+12 ft)</button>
           </div>
-          <p class="future-note" id="future-note">Cyan highlights show coastal lowlands near Seal Beach &amp; Long Beach below projected water level (NOAA 2022 · CA OPC 2024).</p>
+          <p class="future-note">Cyan highlights show coastal lowlands near Seal Beach &amp; Long Beach below projected water level (NOAA 2022 · CA OPC 2024).</p>
         </div>
 
         <!-- Researched Facts -->
@@ -117,10 +208,10 @@
       </div>
     </div>
 
-    <!-- Logarithmic Deep-Time Timeline Scrubber -->
+    <!-- Logarithmic Deep-Time Timeline Scrubber (9 Eras) -->
     <div class="timeline-card">
       <div class="timeline-track-wrap">
-        <input id="time-slider" class="time-slider" type="range" min="0" max="700" value="0" step="1" aria-label="Deep Time Era Scrubber" />
+        <input id="time-slider" class="time-slider" type="range" min="0" max="800" value="0" step="1" aria-label="Deep Time Era Scrubber" />
         <div class="timeline-nodes" id="timeline-nodes"></div>
       </div>
     </div>
@@ -131,6 +222,17 @@
     <button id="lightbox-close" class="modal-close" type="button" aria-label="Close">&times;</button>
     <img id="lightbox-img" src="" alt="Expanded era artwork" />
     <div id="lightbox-cap" class="lightbox-cap"></div>
+  </div>
+
+  <!-- Interactive Quiz Modal -->
+  <div id="quiz-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="sources-sheet quiz-sheet">
+      <div class="sources-head">
+        <h3>Deep Time: Cypress Quiz</h3>
+        <button id="quiz-close" class="modal-close-inline" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="quiz-body" id="quiz-body"></div>
+    </div>
   </div>
 
   <!-- Sources & Data Modal -->

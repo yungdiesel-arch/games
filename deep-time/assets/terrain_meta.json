@@ -81,6 +81,46 @@
       "u": 0.54111,
       "v": 0.40751,
       "elev_m": 54.4
+    },
+    "signal_hill": {
+      "name": "Signal Hill Oil Field",
+      "lat": 33.7995,
+      "lon": -118.1678,
+      "u": 0.28505,
+      "v": 0.48173,
+      "elev_m": 90.0
+    },
+    "port_lb": {
+      "name": "Port of Long Beach",
+      "lat": 33.7542,
+      "lon": -118.2165,
+      "u": 0.23586,
+      "v": 0.57231,
+      "elev_m": -2.0
+    },
+    "knotts": {
+      "name": "Knott's Berry Farm",
+      "lat": 33.8442,
+      "lon": -118.0001,
+      "u": 0.45444,
+      "v": 0.3923,
+      "elev_m": 28.0
+    },
+    "cypress_college": {
+      "name": "Cypress College",
+      "lat": 33.8258,
+      "lon": -118.0273,
+      "u": 0.42697,
+      "v": 0.42912,
+      "elev_m": 19.0
+    },
+    "coyote_creek": {
+      "name": "Coyote Creek",
+      "lat": 33.841,
+      "lon": -118.042,
+      "u": 0.41212,
+      "v": 0.3987,
+      "elev_m": 15.0
     }
   },
   "rivers": {

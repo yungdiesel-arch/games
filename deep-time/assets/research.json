@@ -1,12 +1,118 @@
 {
   "project": "Deep Time: Cypress",
+  "version": "2.0",
   "location": {
     "city": "Cypress, California",
     "zip": "90630",
     "lat": 33.8169,
     "lon": -118.0373,
-    "elevation_m": 15,
-    "region": "Northwest Orange County / Los Angeles Basin"
+    "elevation_m": 15
+  },
+  "landmarks": {
+    "cypress": {
+      "title": "Cypress (90630)",
+      "eraTag": "All Eras",
+      "summary": "Flat coastal-plain city at ~15 m elevation, 5 miles inland from Seal Beach.",
+      "fact": "Incorporated as Dairy City on July 24, 1956, renamed Cypress on August 6, 1957 (208–41 vote), and celebrating its 70th anniversary in 2026 with ~50,000 residents.",
+      "source": "City of Cypress 70th Anniversary (2026)",
+      "url": "https://www.cypressca.org/resident/cypress-70"
+    },
+    "santiago_peak": {
+      "title": "Santa Ana Mountains (Santiago Peak)",
+      "eraTag": "100 Ma – Today",
+      "summary": "Towers 1,708 m (5,603 ft) on Cypress's eastern horizon, rooted in Cretaceous granite.",
+      "fact": "Formed from the northern Peninsular Ranges batholith during the Cretaceous (~100–70 Ma); drill cores show these plutonic basement rocks extend beneath the Los Angeles Basin.",
+      "source": "U.S. Geological Survey (2014)",
+      "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
+    },
+    "palos_verdes": {
+      "title": "Palos Verdes Peninsula",
+      "eraTag": "12 Ma – Today",
+      "summary": "Uplifted coastal headland framing the western edge of San Pedro Bay.",
+      "fact": "Built on Mesozoic Catalina Schist unroofed ~16 Ma and overlain by Miocene Monterey Formation marine sediments, then uplifted along the Palos Verdes fault starting in the Pliocene.",
+      "source": "U.S. Geological Survey Open-File Report 2004-1050",
+      "url": "https://pubs.usgs.gov/of/2004/1050/Geology.htm"
+    },
+    "coyote_hills": {
+      "title": "Coyote Hills",
+      "eraTag": "18 ka – Today",
+      "summary": "Rolling hills just northeast of Cypress rising ~97 m above the flat basin.",
+      "fact": "Overlooks the northern Orange County plain where Ice Age megafauna—including saber-toothed cats and dire wolves documented at nearby La Brea—roamed until ~13,000 years ago.",
+      "source": "Natural History Museum of Los Angeles County (2023)",
+      "url": "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california"
+    },
+    "puvungna": {
+      "title": "Puvungna (Povuun'nga) & Rancho Los Alamitos",
+      "eraTag": "1000 CE – 1834",
+      "summary": "Sacred ancestral Tongva village and natural springs just southwest of Cypress.",
+      "fact": "Honored as the traditional place of origin of the Gabrielino-Tongva people, and later the heart of the 25,500-acre Rancho Los Alamitos ('Ranch of the Little Cottonwoods') established in 1833.",
+      "source": "Rancho Los Alamitos Historic Site & Gardens",
+      "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
+    },
+    "coyote_creek": {
+      "title": "Coyote Creek & San Gabriel River",
+      "eraTag": "1000 CE – Today",
+      "summary": "Natural drainage corridor running right along Cypress's northern and western edge.",
+      "fact": "Before modern flood-control channels, open grasslands, springs, and waterways like Coyote Creek and the San Gabriel and Santa Ana rivers sustained Tongva villages and later farms.",
+      "source": "Gabrieleno-Tongva Nation & City of Cypress",
+      "url": "https://www.gabrieleno-nsn.us/post/what-indian-tribes-are-in-orange-county-california"
+    },
+    "signal_hill": {
+      "title": "Signal Hill Oil Field (Alamitos #1)",
+      "eraTag": "1921 Oil Boom",
+      "summary": "Historic hilltop 8 miles west of Cypress, originally used by Native peoples to signal Catalina Island.",
+      "fact": "Royal Dutch Shell struck oil at Alamitos Well No. 1 on June 23, 1921. One of the world's richest oil fields, it produced over 1 billion barrels of oil by 1984.",
+      "source": "City of Signal Hill Official History",
+      "url": "https://www.cityofsignalhill.org/218/History-of-Signal-Hill"
+    },
+    "port_lb": {
+      "title": "Port of Long Beach",
+      "eraTag": "1921 – Today",
+      "summary": "Major Pacific maritime gateway just southwest of Cypress on San Pedro Bay.",
+      "fact": "Founded in 1911, the Port of Long Beach transformed coastal wetlands into one of North America's busiest international trade hubs.",
+      "source": "Port of Long Beach Official History",
+      "url": "https://polb.com/port-info/history"
+    },
+    "knotts": {
+      "title": "Knott's Berry Farm (Buena Park)",
+      "eraTag": "1921 – Today",
+      "summary": "Iconic berry farm turned theme park just 3 miles northeast of Cypress.",
+      "fact": "Walter and Cordelia Knott moved to Buena Park in 1920 to farm 20 rented acres, popularized the boysenberry in 1932, began chicken dinners in 1934, and built Ghost Town in 1940.",
+      "source": "SoCal Landmarks (July 5, 2021)",
+      "url": "https://socallandmarks.com/index.php/2021/07/05/knotts-berry-farm/"
+    },
+    "racetrack": {
+      "title": "Los Alamitos Race Course",
+      "eraTag": "1956 – Today",
+      "summary": "Famous Quarter Horse track located right inside the City of Cypress.",
+      "fact": "Started as informal match races on the Vessels Ranch in 1947 and held its first parimutuel meet in 1951—where it rained 10 of the 11 days.",
+      "source": "SoCal Landmarks (May 18, 2024)",
+      "url": "https://socallandmarks.com/index.php/2024/05/18/los-alamitos-race-course/"
+    },
+    "cypress_college": {
+      "title": "Cypress College",
+      "eraTag": "1970s – Today",
+      "summary": "110-acre community college campus on Valley View Street in Cypress.",
+      "fact": "Officially opened on September 12, 1966, marking Cypress's rapid transition from dairy farms to a modern suburban community.",
+      "source": "Cypress College Official History",
+      "url": "https://www.cypresscollege.edu/series/cypress-college-officially-opened-on-this-day-in-1966/"
+    },
+    "seal_beach": {
+      "title": "Seal Beach & Coastal Lowlands",
+      "eraTag": "Tonight & 2100+",
+      "summary": "Low-lying coastal strip (~7 m avg, beaches near 0–2 m) just 5 miles south of Cypress.",
+      "fact": "California's 2024 Sea Level Rise Guidance projects nearly 1 ft of rise by 2050 and potentially up to 12 ft by 2150 under extreme scenarios, compounding storm flooding along the coast.",
+      "source": "California Ocean Protection Council (June 4, 2024)",
+      "url": "https://opc.ca.gov/2024/06/for-immediate-release-ocean-protection-council-adopts-updated-guidance-to-help-california-prepare-for-and-adapt-to-rising-seas/"
+    },
+    "long_beach": {
+      "title": "Long Beach & I-605 Corridor",
+      "eraTag": "1970s – Today",
+      "summary": "Coastal neighbor directly west of Cypress across the San Gabriel River.",
+      "fact": "Interstate 605 (the San Gabriel River Freeway), built 1964–1966 (completed to I-210 in 1971), linked Seal Beach and Cypress directly to the Greater LA freeway network.",
+      "source": "SoCalRegion Highway History",
+      "url": "https://www.socalregion.com/highways/la_highways/i-605/"
+    }
   },
   "eras": [
     {
@@ -15,13 +121,17 @@
       "shortLabel": "100 Ma",
       "title": "The Cretaceous Forearc Sea",
       "subtitle": "Deep ocean floor beside rising granite mountains",
-      "logPos": 0,
-      "seaLevelM": 420,
-      "terrainMorph": 0.35,
+      "thenVsNow": false,
+      "depth": {
+        "climate": "Warm greenhouse Cretaceous ocean; no polar ice caps",
+        "seaLevel": "~400+ m above modern basin floor (Cypress deep underwater)",
+        "life": "Ancient marine clams, snails, ammonites & seafloor reefs",
+        "people": "None — 100 million years before human history"
+      },
       "narration": "One hundred million years ago, there was no Cypress, no Orange County, and no coastal plain. Beneath where your home stands tonight lay an ancient Pacific forearc sea. Far to the east, magma cooled deep underground into the granite roots of the Peninsular Ranges—the future Santa Ana Mountains—while rivers washed boulders and sand into a restless Cretaceous ocean.",
       "facts": [
         {
-          "text": "During the Cretaceous period (~100–70 Ma), molten granite cooled beneath southern California to form the northern Peninsular Ranges batholith, whose plutonic roots extend beneath the Los Angeles Basin.",
+          "text": "During the Cretaceous (~100–70 Ma), molten granite cooled beneath southern California to form the northern Peninsular Ranges batholith, whose plutonic roots extend beneath the Los Angeles Basin.",
           "source": "U.S. Geological Survey (2014)",
           "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
         },
@@ -31,8 +141,8 @@
           "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
         },
         {
-          "text": "Exposed today in the Santa Ana Mountains to Cypress's east, Late Cretaceous marine sediments record nearshore beaches and deeper seafloor muds teeming with ancient clams and snails.",
-          "source": "USGS & Peninsular Ranges Stratigraphy",
+          "text": "Exposed today in the Santa Ana Mountains to Cypress's east, Late Cretaceous marine sediments record ancient nearshore beaches and deeper seafloor muds.",
+          "source": "U.S. Geological Survey (2014)",
           "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
         }
       ]
@@ -43,9 +153,13 @@
       "shortLabel": "12 Ma",
       "title": "The Miocene Whale Sea",
       "subtitle": "A thriving marine basin above the future plain",
-      "logPos": 0.14,
-      "seaLevelM": 220,
-      "terrainMorph": 0.6,
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Warm-temperate upwelling Pacific marine basin",
+        "seaLevel": "~215 m above modern plain; Palos Verdes & hills as islands",
+        "life": "38 fossil marine mammal taxa: baleen whales, dolphins, sea cows & giant sharks",
+        "people": "None — 12 million years before humans reached the Americas"
+      },
       "narration": "Fast-forward to twelve million years ago, in the Miocene epoch. The Los Angeles Basin was still submerged under a rich, sunlit sea. Above the future streets of Cypress, ancient baleen whales, dolphins, sea cows, and giant sharks patrolled deep marine waters. Over millions of years, their bones settled into thick seafloor sediments that geologists now uncover in the hills of Orange County.",
       "facts": [
         {
@@ -54,14 +168,14 @@
           "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
         },
         {
-          "text": "Those Orange County marine fossils span roughly 16 to 8 million years ago, showing two major waves of ocean life as the basin shifted through the middle and late Miocene.",
+          "text": "Those Orange County marine fossils span roughly 16 to 8 million years ago, showing two major waves of ocean life through the middle and late Miocene.",
           "source": "U.S. Geological Survey (April 13, 2022)",
           "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
         },
         {
-          "text": "Marine sediments deposited across the Miocene and Pliocene gradually filled the subsiding Los Angeles Basin, setting the stage for the flat coastal plain Cypress rests on today.",
-          "source": "U.S. Geological Survey (2022)",
-          "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
+          "text": "To the west, Palos Verdes's Catalina Schist basement was unroofed ~16 Ma and draped in Miocene Monterey Formation marine sediments before uplifting as a peninsula.",
+          "source": "U.S. Geological Survey Open-File Report 2004-1050",
+          "url": "https://pubs.usgs.gov/of/2004/1050/Geology.htm"
         }
       ]
     },
@@ -71,23 +185,27 @@
       "shortLabel": "18 ka",
       "title": "Ice Age Coastal Plains",
       "subtitle": "Mammoths, dire wolves, and a distant ocean",
-      "logPos": 0.3,
-      "seaLevelM": -120,
-      "terrainMorph": 1,
-      "narration": "Eighteen thousand years ago, at the peak of the last Ice Age, so much of Earth's water was locked in northern ice sheets that the Pacific Ocean sat roughly four hundred feet lower. The shoreline stretched miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin roamed Columbian mammoths, ground sloths, dire wolves, and saber-toothed cats—until climate warming and massive wildfires transformed the region nearly thirteen thousand years ago.",
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Cooler, moister glacial climate; snow-capped Santa Ana peaks",
+        "seaLevel": "~120 m (~400 ft) lower than today; coastline miles seaward",
+        "life": "Mammoths, ground sloths, dire wolves & saber-toothed cats",
+        "people": "Earliest humans arrive in Southern California near the end of this era (~13 ka)"
+      },
+      "narration": "Eighteen thousand years ago, at the peak of the last Ice Age, so much of Earth's water was locked in northern ice sheets that the Pacific Ocean sat roughly four hundred feet lower. The shoreline stretched miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin roamed giant mammoths, ground sloths, dire wolves, and saber-toothed cats—until climate warming and massive wildfires transformed the region nearly thirteen thousand years ago.",
       "facts": [
         {
-          "text": "During the Last Glacial Maximum (~20,000–18,000 years ago), global sea level dropped roughly 120 meters (~400 feet), exposing miles of the continental shelf off Southern California.",
+          "text": "During the Last Glacial Maximum (~20,000–18,000 years ago), global sea level dropped roughly 120 meters (~400 feet), exposing miles of continental shelf off Southern California.",
           "source": "U.S. Geological Survey",
           "url": "https://www.usgs.gov/media/images/map-inferred-sea-level-during-last-glacial-maximum"
         },
         {
-          "text": "Saber-toothed cats, dire wolves, and other Ice Age megafauna roamed the Los Angeles Basin, as preserved in the fossil record at La Brea Tar Pits just northwest of Cypress.",
+          "text": "Saber-toothed cats, dire wolves, and other Ice Age megafauna roamed the Los Angeles Basin, preserved in the fossil record at La Brea Tar Pits northwest of Cypress.",
           "source": "Natural History Museum of Los Angeles County (2023)",
           "url": "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california"
         },
         {
-          "text": "A 2023 study in Science by La Brea Tar Pits researchers found that these Southern California megafauna disappeared nearly 13,000 years ago amid climate warming, human arrival, and large-scale wildfires.",
+          "text": "A 2023 Science study by La Brea Tar Pits researchers found these Southern California megafauna disappeared nearly 13,000 years ago amid climate warming, humans, and large-scale wildfires.",
           "source": "Natural History Museum of Los Angeles County (Aug 17, 2023)",
           "url": "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california"
         }
@@ -99,13 +217,17 @@
       "shortLabel": "1000 CE",
       "title": "Tongva Homeland",
       "subtitle": "People of the Earth beside rivers and wetlands",
-      "logPos": 0.46,
-      "seaLevelM": 0,
-      "terrainMorph": 1,
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Mild Mediterranean coast with seasonal rains & natural springs",
+        "seaLevel": "Near modern level; wide coastal marshes & estuaries",
+        "life": "Willow groves, tule wetlands, oaks, waterfowl & coastal fish",
+        "people": "Gabrielino-Tongva ('People of the Earth'), Uto-Aztecan speakers at Puvungna & river villages"
+      },
       "narration": "For thousands of years before cities or freeways, this ground was the ancestral homeland of the Gabrielino-Tongva—the People of the Earth. Natural springs, willow groves, and the braided waters of Coyote Creek, the San Gabriel River, and the Santa Ana River sustained a vibrant network of villages. Just a few miles southwest of Cypress lay Puvungna, a sacred ancestral village and place of origin for the Tongva people.",
       "facts": [
         {
-          "text": "The Gabrielino-Tongva are the original people of the Los Angeles Basin and northern Orange County; 'Tongva' means 'people of the earth,' and their language belongs to the Uto-Aztecan family.",
+          "text": "The Gabrielino-Tongva are the original people of the Los Angeles Basin and northern Orange County; 'Tongva' means 'people of the earth,' speaking an Uto-Aztecan language.",
           "source": "San Gabriel Band of Mission Indians Gabrieleno Tongva",
           "url": "https://www.gabrieleno-nsn.us/post/what-indian-tribes-are-in-orange-county-california"
         },
@@ -115,9 +237,9 @@
           "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
         },
         {
-          "text": "Before flood-control channels, open grasslands, natural springs, and waterways like Coyote Creek and the San Gabriel and Santa Ana rivers shaped daily life across the plain.",
-          "source": "City of Cypress 70th Anniversary History & Gabrieleno Tongva",
-          "url": "https://www.cypressca.org/resident/cypress-70"
+          "text": "In the 1500s, native peoples also used nearby Signal Hill as a signaling point to communicate with communities on Santa Catalina Island, 26 miles offshore.",
+          "source": "City of Signal Hill Official History",
+          "url": "https://www.cityofsignalhill.org/218/History-of-Signal-Hill"
         }
       ]
     },
@@ -127,25 +249,61 @@
       "shortLabel": "1834",
       "title": "The Rancho Era",
       "subtitle": "Vast cattle lands from coast to foothills",
-      "logPos": 0.62,
-      "seaLevelM": 0,
-      "terrainMorph": 1,
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Warm, dry summers; periodic floods & the harsh 1862 winter/drought",
+        "seaLevel": "Modern coastline; unfenced grasslands to the sea",
+        "life": "Thousands of range cattle, horses, sheep & cottonwood groves",
+        "people": "Native vaqueros, Spanish/Mexican grantees (Manuel Nieto), Abel Stearns & Bixby family"
+      },
       "narration": "In 1790, the Spanish Crown granted three hundred thousand acres of this coastal plain—the Los Coyotes concession—to soldier Manuel Nieto. By 1833, part of those lands became Rancho Los Alamitos, the Ranch of the Little Cottonwoods, named for the trees thriving beside the springs of Puvungna. For decades, cattle grazed across open grasslands stretching from the Pacific to the Santa Ana foothills, worked by Native vaqueros and generations of ranch hands.",
       "facts": [
         {
-          "text": "In 1790, Spanish soldier Manuel Nieto received the vast 300,000-acre Los Coyotes land concession for his service on the Gaspar de Portolá expedition.",
+          "text": "Manuel Nieto received the vast 300,000-acre Los Coyotes land concession (1784/1790) for his service on the Gaspar de Portolá expedition under the Spanish Crown.",
           "source": "Rancho Los Alamitos Historic Site & Gardens",
           "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
         },
         {
-          "text": "In 1833, 25,500 acres of Nieto's holdings became Rancho Los Alamitos ('Ranch of the Little Cottonwoods'), later owned by Governor José Figueroa, Abel Stearns, and the Bixby family.",
+          "text": "In 1833, 25,500 acres became Rancho Los Alamitos ('Ranch of the Little Cottonwoods'), later owned by Governor José Figueroa, Abel Stearns, and the Bixby family.",
           "source": "Rancho Los Alamitos Historic Site & Gardens",
           "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
         },
         {
-          "text": "By the late 1800s, the sandy soil around Cypress shifted from open cattle range to crops like white and sweet potatoes, sugar beets, and sorghum—and a round trip to Santa Ana took a full day.",
+          "text": "By the late 1800s, Cypress's sandy soil shifted to white and sweet potatoes, sugar beets, and sorghum—and a round trip to Santa Ana took a full day.",
           "source": "City of Cypress 70th Anniversary History (2026)",
           "url": "https://www.cypressca.org/resident/cypress-70"
+        }
+      ]
+    },
+    {
+      "id": "oil_boom",
+      "yearLabel": "1921",
+      "shortLabel": "1921",
+      "title": "Signal Hill Oil Boom",
+      "subtitle": "Black gold, a growing port & berry farms",
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Sunny coastal plain; coastal windbreaks of cypress trees",
+        "seaLevel": "Modern coastline; Port of Long Beach dredged & growing",
+        "life": "Early dairy herds, berry fields (Knott's) & wooden oil derricks",
+        "people": "Oil roughnecks, Signal Hill's first mayor Jessie Nelson, farmers & Walter & Cordelia Knott"
+      },
+      "narration": "Just eight miles west of Cypress, a quiet hilltop forever changed Southern California. On June 23, 1921, Royal Dutch Shell struck oil at Alamitos Well Number One atop Signal Hill, igniting one of the richest oil booms on Earth—a field that produced more than one billion barrels by 1984. Nearby, the Port of Long Beach, founded in 1911, grew into a major trade gateway, while just north of Cypress in Buena Park, Walter and Cordelia Knott planted their first twenty acres of berries in 1920.",
+      "facts": [
+        {
+          "text": "On June 23, 1921, Royal Dutch Shell struck a gusher at Alamitos Well No. 1 on Signal Hill; one of the richest oil fields in the world, it produced over 1 billion barrels by 1984.",
+          "source": "City of Signal Hill Official History",
+          "url": "https://www.cityofsignalhill.org/218/History-of-Signal-Hill"
+        },
+        {
+          "text": "Founded in 1911, the Port of Long Beach grew alongside the oil boom into a major Pacific maritime gateway just southwest of Cypress.",
+          "source": "Port of Long Beach Official History",
+          "url": "https://polb.com/port-info/history"
+        },
+        {
+          "text": "Just 3 miles northeast in Buena Park, Walter and Cordelia Knott began farming 20 rented acres in 1920, reviving the boysenberry in 1932 and opening Ghost Town in 1940.",
+          "source": "SoCal Landmarks (July 5, 2021)",
+          "url": "https://socallandmarks.com/index.php/2021/07/05/knotts-berry-farm/"
         }
       ]
     },
@@ -155,18 +313,22 @@
       "shortLabel": "1956",
       "title": "Dairy City — 'Moo Valley'",
       "subtitle": "1,000 residents, 13,000 cows, and a new city",
-      "logPos": 0.76,
-      "seaLevelM": 0,
-      "terrainMorph": 1,
+      "thenVsNow": true,
+      "depth": {
+        "climate": "Breezy coastal flatlands sheltered by rows of cypress trees",
+        "seaLevel": "Modern coastline; flat ~15 m elevation across town",
+        "life": "Over 13,000 Holstein dairy cows, green pastures & cypress windbreaks",
+        "people": "~1,000 dairy families who incorporated Dairy City (1956) and renamed it Cypress (1957)"
+      },
       "narration": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind—giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area the nickname Moo Valley, with about one thousand residents and more than thirteen thousand cows. On July 24, 1956, locals incorporated as Dairy City—before voting 208 to 41 the very next summer to rename it Cypress.",
       "facts": [
         {
-          "text": "In 1895, rows of cypress trees were planted as a windbreak around the new one-room Cypress School District building; when the Pacific Electric Railway arrived in 1906, its station took the name 'Cypress.'",
+          "text": "In 1895, rows of cypress trees were planted around the one-room Cypress School District building to block wind; when the Pacific Electric Railway arrived in 1906, its station took the name 'Cypress.'",
           "source": "City of Cypress 70th Anniversary History (2026)",
           "url": "https://www.cypressca.org/resident/cypress-70"
         },
         {
-          "text": "During its 'Moo Valley' heyday after George Miller founded the Southern California Dairy Association in 1910, Cypress had about 1,000 residents and more than 13,000 cows.",
+          "text": "During its 'Moo Valley' heyday after George Miller formed the Southern California Dairy Association in 1910, Cypress had about 1,000 residents and more than 13,000 cows.",
           "source": "City of Cypress 70th Anniversary History (2026)",
           "url": "https://www.cypressca.org/resident/cypress-70"
         },
@@ -181,27 +343,31 @@
       "id": "suburbs",
       "yearLabel": "1960s–1970s",
       "shortLabel": "1970s",
-      "title": "Race Track, Campus & Suburbs",
+      "title": "Freeways, Track & Suburbs",
       "subtitle": "From pastures to neighborhoods and boulevards",
-      "logPos": 0.89,
-      "seaLevelM": 0,
-      "terrainMorph": 1,
-      "narration": "Almost overnight, Moo Valley transformed. On the western edge of town, Frank Vessels' ranch had already grown into Los Alamitos Race Course, hosting its first parimutuel meet in 1951. In September 1966, Cypress College opened its futuristic campus on Valley View Street, followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the suburban Orange County grid connecting Long Beach to Anaheim.",
+      "thenVsNow": false,
+      "depth": {
+        "climate": "Warm suburban Southern California basin",
+        "seaLevel": "Modern coastline; concrete flood-control channels replace marshes",
+        "life": "Palm-lined boulevards, Quarter Horses at Los Alamitos & suburban parks",
+        "people": "Rapidly growing postwar families, Cypress College students & commuters on I-605"
+      },
+      "narration": "Almost overnight, Moo Valley transformed. On the western edge of town, Frank Vessels' ranch had already grown into Los Alamitos Race Course, hosting its first official parimutuel meet in 1951. In September 1966, Cypress College opened its futuristic campus on Valley View Street, followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the suburban Orange County grid connecting Long Beach to Anaheim.",
       "facts": [
         {
-          "text": "Los Alamitos Race Course—located inside Cypress—began with informal match races on the Vessels Ranch in 1947 and held its first parimutuel meet in 1951, raining 10 of 11 days.",
+          "text": "Los Alamitos Race Course—located inside Cypress—began with match races on the Vessels Ranch in 1947 and held its first parimutuel meet in 1951, raining 10 of 11 days.",
           "source": "SoCal Landmarks (May 18, 2024)",
           "url": "https://socallandmarks.com/index.php/2024/05/18/los-alamitos-race-course/"
         },
         {
-          "text": "Cypress College officially opened on September 12, 1966 on Valley View Street, and the Cypress Civic Center followed in 1967 as neighborhoods replaced dairy pastures.",
+          "text": "Cypress College officially opened on September 12, 1966 on Valley View Street, followed by the Cypress Civic Center in 1967.",
           "source": "Cypress College & City of Cypress (2026)",
           "url": "https://www.cypresscollege.edu/series/cypress-college-officially-opened-on-this-day-in-1966/"
         },
         {
-          "text": "By its 70th anniversary in 2026, the former dairy town of 1,000 people had grown into a diverse city of approximately 50,000 residents.",
-          "source": "City of Cypress 70th Anniversary History (2026)",
-          "url": "https://www.cypressca.org/resident/cypress-70"
+          "text": "Nearby Interstate 605 (the San Gabriel River Freeway) was built between 1964 and 1966 (completed to I-210 in 1971), linking the Cypress/Seal Beach area across Greater LA.",
+          "source": "SoCalRegion Highway History",
+          "url": "https://www.socalregion.com/highways/la_highways/i-605/"
         }
       ]
     },
@@ -211,13 +377,17 @@
       "shortLabel": "Tonight",
       "title": "Tonight's Sky & Tomorrow's Coast",
       "subtitle": "Live stars over 90630 — and the rising Pacific",
-      "logPos": 1,
-      "seaLevelM": 0,
-      "terrainMorph": 1,
+      "thenVsNow": false,
+      "depth": {
+        "climate": "Warming coastal climate; more frequent king-tide & storm flooding",
+        "seaLevel": "0 m today; +1 ft by 2050, +1.5–5 ft by 2100, up to +12 ft by 2150",
+        "life": "Urban trees, coastal wildlife refuges & nocturnal basin skies",
+        "people": "~50,000 diverse Cypress residents celebrating 70 years of cityhood (2026)"
+      },
       "narration": "Now look up. The sky above this model is calculated live for Cypress right now—the real sun, moon, and stars turning over 90630. Seventy years into cityhood, fifty thousand neighbors live fifteen meters above sea level. Toggle the future sea-level slider to see what NOAA and California scientists project for the next century: a rising Pacific reshaping Long Beach, Seal Beach, and the coastal plain just miles from your door.",
       "facts": [
         {
-          "text": "NOAA's 2022 Interagency Sea Level Rise Technical Report projects 10–12 inches (0.25–0.5 m) of U.S. coastal sea-level rise over the next 30 years, making coastal flooding 10 times more frequent.",
+          "text": "NOAA's 2022 Interagency Sea Level Rise Technical Report projects 10–12 inches (0.25–0.5 m) of U.S. coastal rise over 30 years, making coastal flooding 10× more frequent.",
           "source": "NOAA National Ocean Service (2022)",
           "url": "https://oceanservice.noaa.gov/hazards/sealevelrise/sealevelrise-tech-report.html"
         },
@@ -227,11 +397,112 @@
           "url": "https://oceanservice.noaa.gov/hazards/sealevelrise/sealevelrise-tech-report.html"
         },
         {
-          "text": "California's 2024 Sea Level Rise Guidance (Ocean Protection Council) projects nearly 1 foot of rise by 2050 and potentially up to 12 feet by 2150 under extreme ice-sheet scenarios—threatening low-lying Seal Beach and Long Beach harbors just 5 miles from Cypress.",
+          "text": "California's 2024 Sea Level Rise Guidance (OPC) projects nearly 1 ft by 2050 and potentially up to 12 ft by 2150—threatening low-lying Seal Beach and Long Beach harbors 5 miles from Cypress.",
           "source": "California Ocean Protection Council (June 4, 2024)",
           "url": "https://opc.ca.gov/2024/06/for-immediate-release-ocean-protection-council-adopts-updated-guidance-to-help-california-prepare-for-and-adapt-to-rising-seas/"
         }
       ]
+    }
+  ],
+  "quiz": [
+    {
+      "q": "What was Cypress's official name when it incorporated on July 24, 1956?",
+      "options": [
+        "Moo Valley",
+        "Dairy City",
+        "Los Coyotes",
+        "Cypress Grove"
+      ],
+      "answer": 1,
+      "explain": "Cypress incorporated as Dairy City on July 24, 1956, before residents voted 208–41 on August 6, 1957 to rename it Cypress (City of Cypress 70th Anniversary)."
+    },
+    {
+      "q": "How did Cypress originally get its name?",
+      "options": [
+        "From a Spanish explorer's ship",
+        "From cypress trees planted as a windbreak around an 1895 schoolyard",
+        "From a dairy company logo",
+        "From a river flowing into Seal Beach"
+      ],
+      "answer": 1,
+      "explain": "In 1895, rows of cypress trees were planted around the one-room Cypress School District building to block strong winds (City of Cypress)."
+    },
+    {
+      "q": "During its 'Moo Valley' heyday, roughly how many cows lived in Cypress alongside ~1,000 residents?",
+      "options": [
+        "About 1,500 cows",
+        "About 5,000 cows",
+        "More than 13,000 cows",
+        "Over 100,000 cows"
+      ],
+      "answer": 2,
+      "explain": "During its Moo Valley era, Cypress had about 1,000 residents and more than 13,000 cows (City of Cypress 70th Anniversary)."
+    },
+    {
+      "q": "How much lower was the Pacific Ocean during the Last Glacial Maximum (~18,000 years ago)?",
+      "options": [
+        "About 10 feet lower",
+        "About 50 feet lower",
+        "About 120 meters (~400 feet) lower",
+        "Higher than today"
+      ],
+      "answer": 2,
+      "explain": "During the Last Glacial Maximum, global sea level sat roughly 120 m (~400 ft) lower, exposing miles of continental shelf (USGS)."
+    },
+    {
+      "q": "What is the name of the sacred ancestral Gabrielino-Tongva village and place of origin just southwest of Cypress?",
+      "options": [
+        "Puvungna (Povuun'nga)",
+        "Asuksangna",
+        "Catalina",
+        "Alamitos"
+      ],
+      "answer": 0,
+      "explain": "Puvungna (Povuun'nga), at today's Rancho Los Alamitos site, is honored as the traditional place of origin of the Gabrielino-Tongva people."
+    },
+    {
+      "q": "What happened on nearby Signal Hill on June 23, 1921?",
+      "options": [
+        "Cypress College opened",
+        "Royal Dutch Shell struck oil at Alamitos Well No. 1",
+        "The Pacific Electric Railway opened",
+        "Rancho Los Alamitos was founded"
+      ],
+      "answer": 1,
+      "explain": "Royal Dutch Shell hit pay dirt at Alamitos Well No. 1 on June 23, 1921; the field produced over 1 billion barrels by 1984 (City of Signal Hill)."
+    },
+    {
+      "q": "How many fossil marine mammal taxa did a 2022 USGS study identify in Orange County's Miocene Monterey Formation?",
+      "options": [
+        "5 taxa",
+        "12 taxa",
+        "38 taxa across 308 specimens",
+        "Over 500 taxa"
+      ],
+      "answer": 2,
+      "explain": "The 2022 USGS study documented 308 fossil marine mammal specimens assigned to 38 taxa across 59 Orange County sites (~16–8 Ma)."
+    },
+    {
+      "q": "When did Cypress College officially open on Valley View Street?",
+      "options": [
+        "September 12, 1966",
+        "July 24, 1956",
+        "June 23, 1921",
+        "October 1, 1982"
+      ],
+      "answer": 0,
+      "explain": "Cypress College officially opened on September 12, 1966, followed by the Civic Center in 1967 (Cypress College & City of Cypress)."
+    },
+    {
+      "q": "Under California's 2024 Sea Level Rise Guidance (OPC), how high could seas rise by 2150 in extreme scenarios?",
+      "options": [
+        "Up to 6 inches",
+        "Up to 2 feet",
+        "Up to 12 feet",
+        "Up to 80 feet"
+      ],
+      "answer": 2,
+      "explain": "California's 2024 Ocean Protection Council guidance projects nearly 1 ft by 2050 and potentially up to 12 ft by 2150 under extreme scenarios."
     }
   ]
 }

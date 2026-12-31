@@ -1,4 +1,4 @@
-const CACHE_NAME = "deep-time-cypress-v1";
+const CACHE_NAME = "deep-time-cypress-v2";
 const PRECACHE = [
   "./",
   "./index.html",
@@ -13,20 +13,24 @@ const PRECACHE = [
   "./assets/terrain_256.bin",
   "./assets/terrain_meta.json",
   "./assets/research.json",
+  "./assets/og-preview.jpg",
   "./assets/audio/narration_manifest.json",
   "./assets/art/cretaceous.jpg",
   "./assets/art/miocene.jpg",
   "./assets/art/pleistocene.jpg",
   "./assets/art/tongva.jpg",
   "./assets/art/rancho.jpg",
+  "./assets/art/oil_boom.jpg",
   "./assets/art/dairy.jpg",
   "./assets/art/suburbs.jpg",
   "./assets/art/tonight.jpg",
+  "./assets/art/modern_day.jpg",
   "./assets/audio/cretaceous.mp3",
   "./assets/audio/miocene.mp3",
   "./assets/audio/pleistocene.mp3",
   "./assets/audio/tongva.mp3",
   "./assets/audio/rancho.mp3",
+  "./assets/audio/oil_boom.mp3",
   "./assets/audio/dairy.mp3",
   "./assets/audio/suburbs.mp3",
   "./assets/audio/tonight.mp3"
