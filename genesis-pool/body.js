@@ -265,6 +265,46 @@ function computeTraits(g) {
 
 function classifyArchetype(g, cnt, habitat, diet, defence, pulse, sail, filter, lure) {
   const pre = g.sym === "radial" ? (g.rad + "-Ray ") : (g.sym === "asymmetric" ? "Asymmetric " : "");
+  let name = baseArchetype(g, cnt, habitat, diet, defence, pulse, sail, filter, lure).slice(pre.length);
+  let shell = 0, total = 0;
+  const radMult = g.sym === "radial" ? Math.min(2.2, 0.65 + g.rad * 0.24) : 1;
+  g.parts.forEach((p, i) => {
+    const copies = i === 0 ? 1 : (g.sym === "radial" ? radMult : (g.sym === "bilateral" && p.mir ? 1.65 : 1));
+    const size = p.sz * copies;
+    total += size;
+    if (p.t === "shell") shell += size;
+  });
+  const shelled = g.parts[0].t === "shell" || (shell >= 2 && shell / Math.max(0.01, total) >= 0.25);
+  const has = (t) => g.parts.some((p) => p.t === t);
+  if (name === "Plume Filterer" && !has("fan") && !has("cilia")) name = "Filter Feeder";
+  if (!has("leg")) {
+    if (name === "Armoured Walker") name = "Armoured Crawler";
+    else if (name === "Benthic Walker") name = "Bottom Dweller";
+  }
+  if (shelled) {
+    const shelledNames = {
+      "Gossamer Drifter": "Shelled Drifter",
+      "Sail Filterer": "Shelled Filterer",
+      "Plume Filterer": "Shelled Filterer",
+      "Filter Feeder": "Shelled Filterer",
+      "Jet-Medusa": "Shelled Medusa",
+      "Pulse Bell": "Shelled Bell",
+      "Cephalopod": "Shelled Cephalopod",
+      "Jet Swimmer": "Shelled Swimmer",
+      "Dart Swimmer": "Shelled Swimmer",
+      "Cilia Glider": "Shelled Glider",
+      "Abyssal Swimmer": "Shelled Swimmer",
+      "Bottom Dweller": "Shelled Crawler",
+      "Floor Stalker": "Shelled Stalker"
+    };
+    name = shelledNames[name] || name;
+  }
+  if (name === "Gossamer Drifter" && !has("sail")) name = "Abyssal Drifter";
+  return pre + name;
+}
+
+function baseArchetype(g, cnt, habitat, diet, defence, pulse, sail, filter, lure) {
+  const pre = g.sym === "radial" ? (g.rad + "-Ray ") : (g.sym === "asymmetric" ? "Asymmetric " : "");
   if (cnt.bell >= 0.8 && g.sym === "radial") return pre + (cnt.tentacle ? "Jet-Medusa" : "Pulse Bell");
   if (habitat === "floor" && defence > 0.45) return pre + (cnt.spike ? "Spiked Crawler" : "Armoured Walker");
   if (habitat === "floor") return pre + (diet > 0.52 ? "Floor Stalker" : "Benthic Walker");

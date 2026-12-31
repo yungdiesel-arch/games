@@ -144,31 +144,75 @@ function addFood(w, x, y, forceKind) {
 function key(cx, cy) { return cx * 100003 + cy; }
 
 function rebuild(w) {
-  w.grid.clear();
-  w.fgrid.clear();
-  for (let i = 0; i < w.creatures.length; i++) {
-    const c = w.creatures[i];
-    if (!c.alive) continue;
-    const k = key(Math.floor(c.x / CELL), Math.floor(c.y / CELL));
-    const arr = w.grid.get(k);
-    if (arr) arr.push(i); else w.grid.set(k, [i]);
-  }
-  for (let i = 0; i < w.food.length; i++) {
-    const f = w.food[i];
-    if (!f.alive) continue;
-    const k = key(Math.floor(f.x / CELL), Math.floor(f.y / CELL));
-    const arr = w.fgrid.get(k);
-    if (arr) arr.push(i); else w.fgrid.set(k, [i]);
+  // Reuse dense grid cells instead of allocating arrays every simulation step.
+  for (const which of [0, 1]) {
+    const old = which === 0 ? w.grid : w.fgrid;
+    let m = old;
+    if (!m.dense) {
+      m = new Map();
+      m.dense = true;
+    }
+    const gw = Math.ceil(Math.max(1, w.W) / CELL) + 2;
+    const gh = Math.ceil(Math.max(1, w.H) / CELL) + 4;
+    if (!m.cells || m.gw !== gw || m.gh !== gh) {
+      m.gw = gw; m.gh = gh;
+      m.cells = Array.from({ length: gw * gh }, () => []);
+    } else {
+      for (const arr of m.cells) arr.length = 0;
+    }
+    m.clear();
+    const list = which === 0 ? w.creatures : w.food;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (!o.alive) continue;
+      const cx = Math.floor(o.x / CELL), cy = Math.floor(o.y / CELL);
+      if (cx >= 0 && cy >= 0 && cx < gw && cy < gh) {
+        m.cells[cx * gh + cy].push(i);
+      } else {
+        const k = key(cx, cy);
+        const arr = m.get(k);
+        if (arr) arr.push(i); else m.set(k, [i]);
+      }
+    }
+    if (which === 0) w.grid = m; else w.fgrid = m;
   }
 }
 
 function nearby(map, x, y, rad, out) {
-  out.length = 0;
-  const x0 = Math.floor((x - rad) / CELL), x1 = Math.floor((x + rad) / CELL);
-  const y0 = Math.floor((y - rad) / CELL), y1 = Math.floor((y + rad) / CELL);
+  let n = 0;
+  let x0 = Math.floor((x - rad) / CELL), x1 = Math.floor((x + rad) / CELL);
+  let y0 = Math.floor((y - rad) / CELL), y1 = Math.floor((y + rad) / CELL);
+  if (map.dense) {
+    const gw = map.gw, gh = map.gh, cells = map.cells;
+    const ax = x0 < 0 ? 0 : x0, bx = x1 >= gw ? gw - 1 : x1;
+    const ay = y0 < 0 ? 0 : y0, by = y1 >= gh ? gh - 1 : y1;
+    for (let cx = ax; cx <= bx; cx++) {
+      const base = cx * gh;
+      for (let cy = ay; cy <= by; cy++) {
+        const arr = cells[base + cy];
+        for (let j = 0; j < arr.length; j++) out[n++] = arr[j];
+      }
+    }
+    if (map.size) {
+      // Unusual positions outside the world retain the original grid order.
+      out.length = 0;
+      return nearbyOutside(map, x0, x1, y0, y1, out);
+    }
+  } else {
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      const arr = map.get(key(cx, cy));
+      if (arr) for (let j = 0; j < arr.length; j++) out[n++] = arr[j];
+    }
+  }
+  out.length = n;
+  return out;
+}
+
+function nearbyOutside(map, x0, x1, y0, y1, out) {
   for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-    const arr = map.get(key(cx, cy));
-    if (arr) for (const i of arr) out.push(i);
+    const arr = cx >= 0 && cy >= 0 && cx < map.gw && cy < map.gh
+      ? map.cells[cx * map.gh + cy] : map.get(key(cx, cy));
+    if (arr) for (let j = 0; j < arr.length; j++) out.push(arr[j]);
   }
   return out;
 }
@@ -287,6 +331,8 @@ function habitatCrowd(w, c, tr) {
 // ---------------------------------------------------------------- simulation step
 const scratch = [];
 const scratch2 = [];
+let fastCatchUp = false;
+const perceptionCache = new WeakMap();
 
 function simulate(w, dt) {
   w.time += dt;
@@ -377,63 +423,83 @@ function simulate(w, dt) {
     let sx = 0, sy = 0;
     let bestFood = null, bfd = Infinity;
 
-    // Seek food matching habitat & diet
-    if (tr.diet < 0.78) {
-      const fids = nearby(w.fgrid, c.x, c.y, sense, scratch);
-      for (const j of fids) {
-        const f = w.food[j];
-        if (!f.alive) continue;
-        const dx = f.x - c.x, dy = f.y - c.y;
-        let d = dx * dx + dy * dy;
-        // Walkers strongly prefer seafloor detritus; sails prefer surface plankton
-        if (tr.habitat === "floor" && f.kind !== 2) d *= 3.5;
-        else if (tr.habitat === "surface" && f.kind !== 0) d *= 3.2;
-        else if (tr.habitat === "midwater" && f.kind === 2) d *= 2.4;
-        if (d < bfd) { bfd = d; bestFood = f; }
-      }
-    }
-
     let prey = null, pd = Infinity;
     let threat = null, mate = null;
     let crowd = 0;
-
-    const cids = nearby(w.grid, c.x, c.y, sense, scratch2);
-    for (const j of cids) {
-      const o = w.creatures[j];
-      if (!o.alive || o === c) continue;
-      const dx = o.x - c.x, dy = o.y - c.y;
-      const d = Math.hypot(dx, dy);
-      if (d > sense) continue;
-      const otr = getTraits(o.g);
-
-      if (o.sp === c.sp && d < 44) crowd++;
-
-      // Bioluminescent lure attraction: small grazers are drawn to glowing lures!
-      if (otr.lure > 0.5 && tr.diet < 0.45 && o.sp !== c.sp && d < sense * 0.9) {
-        const pull = otr.lure * 0.85 * (1 - d / sense);
-        sx += (dx / (d + 0.01)) * pull;
-        sy += (dy / (d + 0.01)) * pull;
+    let memory = fastCatchUp ? perceptionCache.get(c) : null;
+    if (memory && w.time < memory.until &&
+        (!memory.food || memory.food.alive) &&
+        (!memory.prey || memory.prey.alive) &&
+        (!memory.threat || memory.threat.alive)) {
+      sx = memory.sx; sy = memory.sy;
+      bestFood = memory.food; prey = memory.prey; threat = memory.threat;
+      if (prey && c.biteCool > 0) prey = null;
+      mate = memory.mate && memory.mate.alive ? memory.mate : null;
+      crowd = memory.crowd;
+    } else {
+      // Seek food matching habitat & diet
+      if (tr.diet < 0.78) {
+        const fids = nearby(w.fgrid, c.x, c.y, sense, scratch);
+        for (const j of fids) {
+          const f = w.food[j];
+          if (!f.alive) continue;
+          const dx = f.x - c.x, dy = f.y - c.y;
+          let d = dx * dx + dy * dy;
+          // Walkers strongly prefer seafloor detritus; sails prefer surface plankton
+          if (tr.habitat === "floor" && f.kind !== 2) d *= 3.5;
+          else if (tr.habitat === "surface" && f.kind !== 0) d *= 3.2;
+          else if (tr.habitat === "midwater" && f.kind === 2) d *= 2.4;
+          if (d < bfd) { bfd = d; bestFood = f; }
+        }
       }
 
-      // Flee from dangerous predators (unless heavily armoured or bigger)
-      if (otr.diet > 0.5 && otr.diet > tr.diet + 0.14 && otr.rad > tr.rad * 0.7 && tr.defence < 0.65) {
-        const k = (1 - d / sense) * 2.2;
-        sx -= (dx / (d + 0.01)) * k;
-        sy -= (dy / (d + 0.01)) * k;
-        threat = o;
+
+      const cids = nearby(w.grid, c.x, c.y, sense, scratch2);
+      for (const j of cids) {
+        const o = w.creatures[j];
+        if (!o.alive || o === c) continue;
+        const dx = o.x - c.x, dy = o.y - c.y;
+        const d = Math.hypot(dx, dy);
+        if (d > sense) continue;
+        const otr = getTraits(o.g);
+
+        if (o.sp === c.sp && d < 44) crowd++;
+
+        // Bioluminescent lure attraction: small grazers are drawn to glowing lures!
+        if (otr.lure > 0.5 && tr.diet < 0.45 && o.sp !== c.sp && d < sense * 0.9) {
+          const pull = otr.lure * 0.85 * (1 - d / sense);
+          sx += (dx / (d + 0.01)) * pull;
+          sy += (dy / (d + 0.01)) * pull;
+        }
+
+        // Flee from dangerous predators (unless heavily armoured or bigger)
+        if (otr.diet > 0.5 && otr.diet > tr.diet + 0.14 && otr.rad > tr.rad * 0.7 && tr.defence < 0.65) {
+          const k = (1 - d / sense) * 2.2;
+          sx -= (dx / (d + 0.01)) * k;
+          sy -= (dy / (d + 0.01)) * k;
+          threat = o;
+        }
+
+        // Hunt prey
+        if (tr.diet > 0.56 && tr.bite > 0.5 && !(c.biteCool > 0) && c.e < tr.reproCost * 1.35 && o.age > 8 && o.e > 5 && otr.rad < tr.rad * 1.25 && o.sp !== c.sp && (spCounts.get(o.sp) || 0) > 6) {
+          const dd = d * d * (1 + otr.thornPow * 1.6 + otr.defence * 0.8);
+          if (dd < pd) { pd = dd; prey = o; }
+        }
+
+        if (!mate && o.sp === c.sp && o.cool <= 0 && o.e > otr.reproCost * 0.85 && d < 44) mate = o;
+
+        if (d < tr.rad * 1.35 && d > 0.01) {
+          sx -= (dx / d) * 0.8;
+          sy -= (dy / d) * 0.8;
+        }
       }
 
-      // Hunt prey
-      if (tr.diet > 0.56 && tr.bite > 0.5 && !(c.biteCool > 0) && c.e < tr.reproCost * 1.35 && o.age > 8 && o.e > 5 && otr.rad < tr.rad * 1.25 && o.sp !== c.sp && (spCounts.get(o.sp) || 0) > 6) {
-        const dd = d * d * (1 + otr.thornPow * 1.6 + otr.defence * 0.8);
-        if (dd < pd) { pd = dd; prey = o; }
-      }
-
-      if (!mate && o.sp === c.sp && o.cool <= 0 && o.e > otr.reproCost * 0.85 && d < 44) mate = o;
-
-      if (d < tr.rad * 1.35 && d > 0.01) {
-        sx -= (dx / d) * 0.8;
-        sy -= (dy / d) * 0.8;
+      if (fastCatchUp) {
+        if (!memory) { memory = {}; perceptionCache.set(c, memory); }
+        memory.until = w.time + 1.2 + ((c.id % 3) * 0.2);
+        memory.sx = sx; memory.sy = sy;
+        memory.food = bestFood; memory.prey = prey; memory.threat = threat;
+        memory.mate = mate; memory.crowd = crowd;
       }
     }
 
@@ -490,7 +556,8 @@ function simulate(w, dt) {
     const flow = Math.sin(c.y * 0.01 + w.time * 0.15) * 4 * curStr * (1 + tr.sail * 0.75);
     const sp = Math.hypot(c.vx, c.vy);
     const acc = 62;
-    const blend = Math.min(1, (acc * dt) / Math.max(1, sp + 10)) * 2;
+    let blend = Math.min(1, (acc * dt) / Math.max(1, sp + 10)) * 2;
+    if (fastCatchUp) blend = Math.min(1, blend);
     c.vx += (Math.cos(c.a) * want - c.vx) * blend;
     c.vy += (Math.sin(c.a) * want - c.vy) * blend;
     c.x += (c.vx + flow) * dt;

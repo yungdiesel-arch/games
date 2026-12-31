@@ -1,5 +1,5 @@
 /* Genesis Pool service worker: offline play. Bump CACHE on every release. */
-const CACHE = "genesis-pool-v3";
+const CACHE = "genesis-pool-v4";
 const ASSETS = ["./", "./index.html", "./style.css", "./body.js", "./sim.js", "./life.js", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

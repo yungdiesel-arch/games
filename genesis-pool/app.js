@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const canvas = $("c");
 const stage = $("stage");
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.0.1";
 
 let world = null;
 let speed = 1;
@@ -56,17 +56,32 @@ async function loadSave() {
   return a || b;
 }
 let saving = false;
-async function saveNow() {
-  if (!world || catching || saving) return;
+let checkpointHiddenAt = 0;
+let activeSave = null;
+let saveRequested = false;
+async function writeSave() {
   saving = true;
   try {
-    world.realCursor = Date.now();
-    const data = serialize(world);
-    data.savedAt = Date.now();
-    try { await idbPut(data); } catch (e) { /* fall through to localStorage */ }
-    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { /* quota */ }
-    lastSave = Date.now();
+    do {
+      saveRequested = false;
+      if (!world || (catching && !world.pendingCatchUp)) break;
+      if (!catching) world.realCursor = Date.now();
+      const data = serialize(world);
+      data.savedAt = Date.now();
+      try { await idbPut(data); } catch (e) { /* fall through to localStorage */ }
+      try { if (checkpointHiddenAt <= data.savedAt) localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { /* quota */ }
+      lastSave = Date.now();
+    } while (saveRequested);
   } finally { saving = false; }
+}
+function saveNow() {
+  if (!world) return Promise.resolve();
+  if (saving) {
+    saveRequested = true;
+    return activeSave;
+  }
+  activeSave = writeSave();
+  return activeSave;
 }
 
 // ---------------------------------------------------------------- sizing
@@ -105,7 +120,7 @@ async function boot() {
   }
   window.__gp = { get world() { return world; }, saveNow, serialize: () => serialize(world), deserialize, catchUp, startEvent, portrait, selectCreature: (id) => { const c = world.creatures.find(x => x.id === id && x.alive); if (c) { selected = c.id; world.followId = c.id; showCard(c); } }, version: APP_VERSION };
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if (elapsed > 60000 && owedSimSeconds(elapsed) >= 1) {
+  if (world.pendingCatchUp || (elapsed > 60000 && owedSimSeconds(elapsed) >= 1)) {
     await runCatchUp(elapsed);
   } else {
     world.realCursor = Date.now();
@@ -121,8 +136,9 @@ async function runCatchUp(elapsed) {
   catching = true;
   const box = $("catch");
   box.hidden = false;
-  $("catchTitle").textContent = "Your pool evolved for " + formatDuration(elapsed) + "…";
-  $("catchSub").textContent = "Fast-forwarding " + Math.round(owedSimSeconds(elapsed) / 60) + " minutes of life";
+  const resumedElapsed = world.pendingCatchUp ? world.pendingCatchUp.elapsedMs + (owedSimSeconds(elapsed) > 0 ? elapsed : 0) : elapsed;
+  $("catchTitle").textContent = "Your pool evolved for " + formatDuration(resumedElapsed) + "…";
+  $("catchSub").textContent = world.pendingCatchUp ? "Continuing where your pool left off" : "Fast-forwarding " + Math.round(owedSimSeconds(elapsed) / 60) + " minutes of life";
   const orb = $("catchCanvas").getContext("2d");
   let p = 0;
   const anim = setInterval(() => {
@@ -137,7 +153,22 @@ async function runCatchUp(elapsed) {
       orb.fill();
     }
   }, 40);
-  const recap = await catchUp(world, elapsed, (f) => { $("catchBar").style.width = Math.round(f * 100) + "%"; });
+  let lastCheckpoint = Date.now();
+  let recap;
+  try {
+    recap = await catchUp(world, elapsed, (f) => {
+      $("catchBar").style.width = Math.round(f * 100) + "%";
+      if (f < 1 && !saving && Date.now() - lastCheckpoint >= 5000) {
+        lastCheckpoint = Date.now();
+        saveNow();
+      }
+    });
+  } catch (e) {
+    clearInterval(anim);
+    catching = false;
+    box.hidden = true;
+    throw e;
+  }
   clearInterval(anim);
   box.hidden = true;
   catching = false;
@@ -996,7 +1027,7 @@ fileInput.onchange = async () => {
     selected = -1;
     panel.hidden = true;
     const elapsed = Date.now() - (data.savedAt || Date.now());
-    if (elapsed > 60000) await runCatchUp(elapsed);
+    if (world.pendingCatchUp || elapsed > 60000) await runCatchUp(elapsed);
     await saveNow();
   } catch (e) {
     alert("That file isn't a Genesis Pool backup.");
@@ -1025,7 +1056,13 @@ function confirmNewWorld() {
 // ---------------------------------------------------------------- lifecycle
 function onHide() {
   hidden = true;
-  if (world) world.realCursor = Date.now();
+  if (world && !catching) world.realCursor = Date.now();
+  if (world && catching && world.pendingCatchUp) {
+    const data = serialize(world);
+    data.savedAt = Date.now();
+    checkpointHiddenAt = data.savedAt;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { /* quota */ }
+  }
   saveNow();
 }
 document.addEventListener("visibilitychange", () => {

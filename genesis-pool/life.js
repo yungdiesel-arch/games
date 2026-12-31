@@ -363,6 +363,7 @@ function serialize(w) {
     clsAcc: w.clsAcc || 0, smpAcc: w.smpAcc || 0, reseedAcc: w.reseedAcc || 0,
     lowSince: w.lowSince ?? null, noPred: w.noPred || 0, noGraz: w.noGraz || 0, noWalk: w.noWalk || 0, mono: w.mono || 0,
     eventsSeen: w.eventsSeen || 0,
+    ...(w.pendingCatchUp ? { pendingCatchUp: JSON.parse(JSON.stringify(w.pendingCatchUp)) } : {}),
   };
 }
 
@@ -437,6 +438,12 @@ function deserialize(raw, W, H) {
   w.lowSince = d.lowSince ?? null; w.noPred = d.noPred || 0; w.noGraz = d.noGraz || 0; w.noWalk = d.noWalk || 0; w.mono = d.mono || 0;
   w.eventsSeen = d.eventsSeen || 0;
   w.savedAt = d.savedAt;
+  const pending = d.pendingCatchUp;
+  if (pending && Number.isFinite(pending.owed) && Number.isFinite(pending.done) &&
+      Number.isFinite(pending.endReal) && Number.isFinite(pending.elapsedMs) &&
+      pending.before && Array.isArray(pending.before.speciesIds) && Array.isArray(pending.before.liveIds)) {
+    w.pendingCatchUp = pending;
+  }
   if (W && H && (Math.abs(W - w.W) > 1 || Math.abs(H - w.H) > 1)) resizeWorld(w, W, H);
   computeEnv(w);
   return w;
@@ -500,32 +507,69 @@ function buildRecap(w, before, elapsedMs) {
 }
 
 function catchUp(w, elapsedMs, onProgress) {
-  const owed = owedSimSeconds(elapsedMs);
+  const resumed = w.pendingCatchUp;
+  const initialOwed = owedSimSeconds(elapsedMs);
   const startReal = w.realCursor;
-  const endReal = startReal + elapsedMs;
-  const before = snapshotStats(w);
-  return new Promise((resolve) => {
-    if (owed < 1) { w.realCursor = endReal; computeEnv(w); resolve(null); return; }
+  let endReal = startReal + elapsedMs;
+  let before = snapshotStats(w);
+  let owed = initialOwed;
+  let totalElapsed = elapsedMs;
+  let previousDone = 0;
+  if (resumed) {
+    owed = Math.max(0, resumed.owed - resumed.done) + initialOwed;
+    endReal = Math.max(startReal, resumed.endReal);
+    totalElapsed = resumed.elapsedMs;
+    if (initialOwed > 0) {
+      endReal += elapsedMs;
+      totalElapsed += elapsedMs;
+    }
+    before = resumed.before;
+    previousDone = resumed.done;
+  }
+  elapsedMs = totalElapsed;
+
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      fastCatchUp = false;
+      w.pendingCatchUp = null;
+      w.realCursor = endReal;
+      computeEnv(w);
+      w.creatures = w.creatures.filter((c) => c.alive);
+      w.food = w.food.filter((f) => f.alive);
+      resolve(buildRecap(w, before, elapsedMs));
+    };
+    if (owed < 1 && !resumed) { w.realCursor = endReal; computeEnv(w); resolve(null); return; }
     let done = 0;
     const t0 = Date.now();
+    const checkpoint = () => {
+      w.pendingCatchUp = {
+        owed: previousDone + owed,
+        done: previousDone + done,
+        endReal, elapsedMs: totalElapsed, before
+      };
+    };
+    checkpoint();
     const stepChunk = () => {
-      const c0 = Date.now();
-      while (done < owed && Date.now() - c0 < 24) {
-        const frac = done / owed;
-        const left = owed - done;
-        const dt = left > 90 ? 0.2 : 1 / 12;
-        w.realCursor = startReal + elapsedMs * frac;
-        simulate(w, Math.min(dt, left));
-        done += Math.min(dt, left);
-      }
-      if (onProgress) onProgress(Math.min(1, done / owed), Date.now() - t0);
-      if (done < owed) setTimeout(stepChunk, 0);
-      else {
-        w.realCursor = endReal;
-        computeEnv(w);
-        w.creatures = w.creatures.filter((c) => c.alive);
-        w.food = w.food.filter((f) => f.alive);
-        resolve(buildRecap(w, before, elapsedMs));
+      try {
+        const c0 = Date.now();
+        while (done < owed && Date.now() - c0 < 24) {
+          const frac = done / owed;
+          const left = owed - done;
+          const dt = left > 12 ? 0.6 : 1 / 12;
+          w.realCursor = startReal + (endReal - startReal) * frac;
+          fastCatchUp = left > 12;
+          simulate(w, Math.min(dt, left));
+          done += Math.min(dt, left);
+        }
+        fastCatchUp = false;
+        checkpoint();
+        const total = previousDone + owed;
+        if (onProgress) onProgress(total > 0 ? Math.min(1, (previousDone + done) / total) : 1, Date.now() - t0);
+        if (done < owed) setTimeout(stepChunk, 0);
+        else finish();
+      } catch (e) {
+        fastCatchUp = false;
+        reject(e);
       }
     };
     stepChunk();
