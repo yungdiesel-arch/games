@@ -412,3 +412,21 @@ html, body {
   color: #fff4d8; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .quiz-score-big { font-family: var(--serif); font-size: 46px; color: var(--gold); text-align: center; margin: 10px 0 4px; }
+
+.btn-ice-age-hd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f3c46b, #d89b3c);
+  color: #151008;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(243, 196, 107, 0.35);
+  pointer-events: auto;
+}
+.btn-ice-age-hd.hidden { display: none !important; }

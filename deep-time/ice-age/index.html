@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#101826" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Ice Age Cypress (HD) — 18,000 Years Ago</title>
+  <meta name="description" content="Flagship real-time 3D WebGL2 reconstruction of Cypress, CA 18,000 years ago: high-res terrain, wind-swayed grass, Columbian mammoths, Coyote Creek, and golden-hour atmosphere." />
+  <link rel="icon" type="image/png" href="../icon-192.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="hotspot-layer"></div>
+
+  <!-- Loading / Tap-to-Enter Overlay -->
+  <div id="intro-overlay" class="intro-overlay">
+    <div class="intro-inner">
+      <div class="intro-kicker">FLAGSHIP HD SCENE · 33.8169° N, 118.0373° W</div>
+      <h1 class="intro-title">ICE AGE<br/><span>CYPRESS</span></h1>
+      <p class="intro-sub">18,000 Years Ago · Real 1024×1024 DEM Terrain · PBR Materials · 60,000 Grass Blades · Sculpted Pleistocene Wildlife</p>
+      <button id="btn-enter" class="btn-enter" type="button" disabled>LOADING TERRAIN…</button>
+      <div class="intro-foot"><a href="../index.html">← Back to Deep Time: Cypress (All 9 Eras)</a></div>
+    </div>
+  </div>
+
+  <!-- Cinematic Fly-In Letterbox + Skip -->
+  <div id="cinema-bar" class="cinema-bar hidden">
+    <div class="cinema-caption" id="cinema-caption">18,000 Years Ago — The Last Glacial Maximum</div>
+    <button id="btn-skip" class="btn-skip" type="button">Skip Intro →</button>
+  </div>
+
+  <!-- Top HUD -->
+  <header id="hud-top" class="hud-top hidden">
+    <div class="hud-left">
+      <a class="back-pill" href="../index.html">← All Eras</a>
+      <div class="hud-title">Ice Age Cypress <span>18,000 BP</span></div>
+    </div>
+    <div class="hud-right">
+      <span id="fps-badge" class="fps-badge">60 FPS</span>
+      <button id="btn-audio" class="icon-btn" type="button" title="Toggle Nature Audio" aria-label="Toggle Audio">🔊</button>
+      <button id="btn-quality" class="icon-btn" type="button" title="Quality & Credits" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- Mode & Feature Dock (Bottom) -->
+  <nav id="mode-dock" class="mode-dock hidden">
+    <button id="mode-orbit" class="mode-btn active" type="button">Orbit</button>
+    <button id="mode-walk" class="mode-btn" type="button">Walk Ground</button>
+    <button id="mode-mammoth" class="mode-btn" type="button">Mammoth Close-Up</button>
+    <button id="btn-streets" class="mode-btn" type="button">Ghost Streets</button>
+  </nav>
+
+  <!-- Touch Joystick for Ground Walk Mode -->
+  <div id="walk-pad" class="walk-pad hidden" aria-label="Walk movement joystick">
+    <div class="walk-ring"><div id="walk-knob" class="walk-knob"></div></div>
+    <span class="walk-hint">Walk · Drag screen to look</span>
+  </div>
+
+  <!-- Info Point Card -->
+  <div id="info-card" class="info-card hidden" role="dialog">
+    <div class="info-head">
+      <div>
+        <div class="info-tag" id="info-tag">PLEISTOCENE FACT</div>
+        <h3 id="info-title">La Brea &amp; Basin Megafauna</h3>
+      </div>
+      <button id="info-close" class="close-x" type="button">&times;</button>
+    </div>
+    <p id="info-body"></p>
+    <a id="info-src" class="info-src" href="#" target="_blank" rel="noopener noreferrer">Source ↗</a>
+  </div>
+
+  <!-- Quality Presets & Asset Credits Modal -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h3>Graphics Quality &amp; Credits</h3>
+        <button id="settings-close" class="close-x" type="button">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <div class="sec-label">Quality Preset</div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-q="medium">Medium<small>16k grass · Fast</small></button>
+          <button type="button" class="preset-btn" data-q="high">High<small>36k grass · 60fps</small></button>
+          <button type="button" class="preset-btn" data-q="ultra">Ultra<small>60k grass · Bloom</small></button>
+        </div>
+        <div class="toggle-row">
+          <span>Cinematic Post-FX (Bloom, Grain &amp; Vignette)</span>
+          <input id="chk-post" type="checkbox" checked />
+        </div>
+        <div class="toggle-row">
+          <span>Ghost Modern Cypress Streets</span>
+          <input id="chk-streets" type="checkbox" />
+        </div>
+
+        <div class="sec-label" style="margin-top:16px;">Asset Credits &amp; Licences</div>
+        <ul class="credits-list">
+          <li><strong>Elevation Data:</strong> AWS Terrain Tiles (z=12 Terrarium DEM, USGS 3DEP + GEBCO bathymetry, Public Domain / Open Data).</li>
+          <li><strong>PBR Terrain Textures (CC0):</strong> Poly Haven — <em>forrest_ground_01</em>, <em>rock_face_03</em>, <em>coast_sand_rocks_02</em>, <em>snow_02</em> (CC0 Public Domain).</li>
+          <li><strong>3D Engine:</strong> Three.js r170 (MIT Licence, self-hosted).</li>
+          <li><strong>Fauna &amp; Flora:</strong> Original procedural anatomically sculpted meshes, GPU-instanced wind-swayed grass &amp; painted foliage (Deep Time: Cypress).</li>
+          <li><strong>Paleontology &amp; Sea-Level Sources:</strong> U.S. Geological Survey &amp; Natural History Museum of Los Angeles County (La Brea Tar Pits, 2023 Science study).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

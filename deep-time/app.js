@@ -977,6 +977,8 @@ function selectEra(idx, playAudio = false) {
   if (!webglOk) fallbackImg.src = `./assets/art/${era.id}.jpg`;
 
   Array.from(timelineNodes.children).forEach((el, i) => el.classList.toggle("active", i === currentEraIdx));
+  const iceHdBtn = document.getElementById("btn-ice-age-hd");
+  if (iceHdBtn) iceHdBtn.classList.toggle("hidden", currentEraIdx !== 2);
 
   eraArt.src = `./assets/art/${era.id}.jpg`;
   eraArt.alt = `${era.title} matte painting`;
