@@ -1,0 +1,237 @@
+{
+  "project": "Deep Time: Cypress",
+  "location": {
+    "city": "Cypress, California",
+    "zip": "90630",
+    "lat": 33.8169,
+    "lon": -118.0373,
+    "elevation_m": 15,
+    "region": "Northwest Orange County / Los Angeles Basin"
+  },
+  "eras": [
+    {
+      "id": "cretaceous",
+      "yearLabel": "~100 Million Years Ago",
+      "shortLabel": "100 Ma",
+      "title": "The Cretaceous Forearc Sea",
+      "subtitle": "Deep ocean floor beside rising granite mountains",
+      "logPos": 0,
+      "seaLevelM": 420,
+      "terrainMorph": 0.35,
+      "narration": "One hundred million years ago, there was no Cypress, no Orange County, and no coastal plain. Beneath where your home stands tonight lay an ancient Pacific forearc sea. Far to the east, magma cooled deep underground into the granite roots of the Peninsular Ranges—the future Santa Ana Mountains—while rivers washed boulders and sand into a restless Cretaceous ocean.",
+      "facts": [
+        {
+          "text": "During the Cretaceous period (~100–70 Ma), molten granite cooled beneath southern California to form the northern Peninsular Ranges batholith, whose plutonic roots extend beneath the Los Angeles Basin.",
+          "source": "U.S. Geological Survey (2014)",
+          "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
+        },
+        {
+          "text": "Drill cores from beneath the Los Angeles Basin reach these Mesozoic plutonic and metamorphic basement rocks buried miles below today's neighborhoods.",
+          "source": "U.S. Geological Survey (2014)",
+          "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
+        },
+        {
+          "text": "Exposed today in the Santa Ana Mountains to Cypress's east, Late Cretaceous marine sediments record nearshore beaches and deeper seafloor muds teeming with ancient clams and snails.",
+          "source": "USGS & Peninsular Ranges Stratigraphy",
+          "url": "https://www.usgs.gov/publications/thermochronology-cretaceous-batholithic-rocks-northern-peninsular-ranges-batholith"
+        }
+      ]
+    },
+    {
+      "id": "miocene",
+      "yearLabel": "~12 Million Years Ago",
+      "shortLabel": "12 Ma",
+      "title": "The Miocene Whale Sea",
+      "subtitle": "A thriving marine basin above the future plain",
+      "logPos": 0.14,
+      "seaLevelM": 220,
+      "terrainMorph": 0.6,
+      "narration": "Fast-forward to twelve million years ago, in the Miocene epoch. The Los Angeles Basin was still submerged under a rich, sunlit sea. Above the future streets of Cypress, ancient baleen whales, dolphins, sea cows, and giant sharks patrolled deep marine waters. Over millions of years, their bones settled into thick seafloor sediments that geologists now uncover in the hills of Orange County.",
+      "facts": [
+        {
+          "text": "A 2022 USGS study of the Monterey Formation in Orange County documented 308 fossil marine mammal specimens representing 38 distinct taxa across 59 sites.",
+          "source": "U.S. Geological Survey (April 13, 2022)",
+          "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
+        },
+        {
+          "text": "Those Orange County marine fossils span roughly 16 to 8 million years ago, showing two major waves of ocean life as the basin shifted through the middle and late Miocene.",
+          "source": "U.S. Geological Survey (April 13, 2022)",
+          "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
+        },
+        {
+          "text": "Marine sediments deposited across the Miocene and Pliocene gradually filled the subsiding Los Angeles Basin, setting the stage for the flat coastal plain Cypress rests on today.",
+          "source": "U.S. Geological Survey (2022)",
+          "url": "https://www.usgs.gov/publications/middle-and-late-miocene-marine-mammal-assemblages-monterey-formation-orange-county"
+        }
+      ]
+    },
+    {
+      "id": "pleistocene",
+      "yearLabel": "~18,000 Years Ago",
+      "shortLabel": "18 ka",
+      "title": "Ice Age Coastal Plains",
+      "subtitle": "Mammoths, dire wolves, and a distant ocean",
+      "logPos": 0.3,
+      "seaLevelM": -120,
+      "terrainMorph": 1,
+      "narration": "Eighteen thousand years ago, at the peak of the last Ice Age, so much of Earth's water was locked in northern ice sheets that the Pacific Ocean sat roughly four hundred feet lower. The shoreline stretched miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin roamed Columbian mammoths, ground sloths, dire wolves, and saber-toothed cats—until climate warming and massive wildfires transformed the region nearly thirteen thousand years ago.",
+      "facts": [
+        {
+          "text": "During the Last Glacial Maximum (~20,000–18,000 years ago), global sea level dropped roughly 120 meters (~400 feet), exposing miles of the continental shelf off Southern California.",
+          "source": "U.S. Geological Survey",
+          "url": "https://www.usgs.gov/media/images/map-inferred-sea-level-during-last-glacial-maximum"
+        },
+        {
+          "text": "Saber-toothed cats, dire wolves, and other Ice Age megafauna roamed the Los Angeles Basin, as preserved in the fossil record at La Brea Tar Pits just northwest of Cypress.",
+          "source": "Natural History Museum of Los Angeles County (2023)",
+          "url": "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california"
+        },
+        {
+          "text": "A 2023 study in Science by La Brea Tar Pits researchers found that these Southern California megafauna disappeared nearly 13,000 years ago amid climate warming, human arrival, and large-scale wildfires.",
+          "source": "Natural History Museum of Los Angeles County (Aug 17, 2023)",
+          "url": "https://nhm.org/press/new-study-scientists-la-brea-tar-pits-finds-extinction-ice-age-mammals-southern-california"
+        }
+      ]
+    },
+    {
+      "id": "tongva",
+      "yearLabel": "~1000 CE",
+      "shortLabel": "1000 CE",
+      "title": "Tongva Homeland",
+      "subtitle": "People of the Earth beside rivers and wetlands",
+      "logPos": 0.46,
+      "seaLevelM": 0,
+      "terrainMorph": 1,
+      "narration": "For thousands of years before cities or freeways, this ground was the ancestral homeland of the Gabrielino-Tongva—the People of the Earth. Natural springs, willow groves, and the braided waters of Coyote Creek, the San Gabriel River, and the Santa Ana River sustained a vibrant network of villages. Just a few miles southwest of Cypress lay Puvungna, a sacred ancestral village and place of origin for the Tongva people.",
+      "facts": [
+        {
+          "text": "The Gabrielino-Tongva are the original people of the Los Angeles Basin and northern Orange County; 'Tongva' means 'people of the earth,' and their language belongs to the Uto-Aztecan family.",
+          "source": "San Gabriel Band of Mission Indians Gabrieleno Tongva",
+          "url": "https://www.gabrieleno-nsn.us/post/what-indian-tribes-are-in-orange-county-california"
+        },
+        {
+          "text": "Just southwest of Cypress, the ancestral village of Puvungna (Povuun'nga) is honored as the traditional place of origin and a sacred site for the Gabrielino-Tongva people.",
+          "source": "Rancho Los Alamitos Historic Site & Gardens",
+          "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
+        },
+        {
+          "text": "Before flood-control channels, open grasslands, natural springs, and waterways like Coyote Creek and the San Gabriel and Santa Ana rivers shaped daily life across the plain.",
+          "source": "City of Cypress 70th Anniversary History & Gabrieleno Tongva",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        }
+      ]
+    },
+    {
+      "id": "rancho",
+      "yearLabel": "1834",
+      "shortLabel": "1834",
+      "title": "The Rancho Era",
+      "subtitle": "Vast cattle lands from coast to foothills",
+      "logPos": 0.62,
+      "seaLevelM": 0,
+      "terrainMorph": 1,
+      "narration": "In 1790, the Spanish Crown granted three hundred thousand acres of this coastal plain—the Los Coyotes concession—to soldier Manuel Nieto. By 1833, part of those lands became Rancho Los Alamitos, the Ranch of the Little Cottonwoods, named for the trees thriving beside the springs of Puvungna. For decades, cattle grazed across open grasslands stretching from the Pacific to the Santa Ana foothills, worked by Native vaqueros and generations of ranch hands.",
+      "facts": [
+        {
+          "text": "In 1790, Spanish soldier Manuel Nieto received the vast 300,000-acre Los Coyotes land concession for his service on the Gaspar de Portolá expedition.",
+          "source": "Rancho Los Alamitos Historic Site & Gardens",
+          "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
+        },
+        {
+          "text": "In 1833, 25,500 acres of Nieto's holdings became Rancho Los Alamitos ('Ranch of the Little Cottonwoods'), later owned by Governor José Figueroa, Abel Stearns, and the Bixby family.",
+          "source": "Rancho Los Alamitos Historic Site & Gardens",
+          "url": "https://www.rancholosalamitos.org/history-of-the-site.html"
+        },
+        {
+          "text": "By the late 1800s, the sandy soil around Cypress shifted from open cattle range to crops like white and sweet potatoes, sugar beets, and sorghum—and a round trip to Santa Ana took a full day.",
+          "source": "City of Cypress 70th Anniversary History (2026)",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        }
+      ]
+    },
+    {
+      "id": "dairy",
+      "yearLabel": "1956",
+      "shortLabel": "1956",
+      "title": "Dairy City — 'Moo Valley'",
+      "subtitle": "1,000 residents, 13,000 cows, and a new city",
+      "logPos": 0.76,
+      "seaLevelM": 0,
+      "terrainMorph": 1,
+      "narration": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind—giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area the nickname Moo Valley, with about one thousand residents and more than thirteen thousand cows. On July 24, 1956, locals incorporated as Dairy City—before voting 208 to 41 the very next summer to rename it Cypress.",
+      "facts": [
+        {
+          "text": "In 1895, rows of cypress trees were planted as a windbreak around the new one-room Cypress School District building; when the Pacific Electric Railway arrived in 1906, its station took the name 'Cypress.'",
+          "source": "City of Cypress 70th Anniversary History (2026)",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        },
+        {
+          "text": "During its 'Moo Valley' heyday after George Miller founded the Southern California Dairy Association in 1910, Cypress had about 1,000 residents and more than 13,000 cows.",
+          "source": "City of Cypress 70th Anniversary History (2026)",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        },
+        {
+          "text": "Cypress officially incorporated as Dairy City on July 24, 1956. On August 6, 1957, residents voted 208 to 41 in a straw ballot to rename the city Cypress.",
+          "source": "City of Cypress 70th Anniversary History (2026)",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        }
+      ]
+    },
+    {
+      "id": "suburbs",
+      "yearLabel": "1960s–1970s",
+      "shortLabel": "1970s",
+      "title": "Race Track, Campus & Suburbs",
+      "subtitle": "From pastures to neighborhoods and boulevards",
+      "logPos": 0.89,
+      "seaLevelM": 0,
+      "terrainMorph": 1,
+      "narration": "Almost overnight, Moo Valley transformed. On the western edge of town, Frank Vessels' ranch had already grown into Los Alamitos Race Course, hosting its first parimutuel meet in 1951. In September 1966, Cypress College opened its futuristic campus on Valley View Street, followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the suburban Orange County grid connecting Long Beach to Anaheim.",
+      "facts": [
+        {
+          "text": "Los Alamitos Race Course—located inside Cypress—began with informal match races on the Vessels Ranch in 1947 and held its first parimutuel meet in 1951, raining 10 of 11 days.",
+          "source": "SoCal Landmarks (May 18, 2024)",
+          "url": "https://socallandmarks.com/index.php/2024/05/18/los-alamitos-race-course/"
+        },
+        {
+          "text": "Cypress College officially opened on September 12, 1966 on Valley View Street, and the Cypress Civic Center followed in 1967 as neighborhoods replaced dairy pastures.",
+          "source": "Cypress College & City of Cypress (2026)",
+          "url": "https://www.cypresscollege.edu/series/cypress-college-officially-opened-on-this-day-in-1966/"
+        },
+        {
+          "text": "By its 70th anniversary in 2026, the former dairy town of 1,000 people had grown into a diverse city of approximately 50,000 residents.",
+          "source": "City of Cypress 70th Anniversary History (2026)",
+          "url": "https://www.cypressca.org/resident/cypress-70"
+        }
+      ]
+    },
+    {
+      "id": "tonight",
+      "yearLabel": "Tonight & 2100+",
+      "shortLabel": "Tonight",
+      "title": "Tonight's Sky & Tomorrow's Coast",
+      "subtitle": "Live stars over 90630 — and the rising Pacific",
+      "logPos": 1,
+      "seaLevelM": 0,
+      "terrainMorph": 1,
+      "narration": "Now look up. The sky above this model is calculated live for Cypress right now—the real sun, moon, and stars turning over 90630. Seventy years into cityhood, fifty thousand neighbors live fifteen meters above sea level. Toggle the future sea-level slider to see what NOAA and California scientists project for the next century: a rising Pacific reshaping Long Beach, Seal Beach, and the coastal plain just miles from your door.",
+      "facts": [
+        {
+          "text": "NOAA's 2022 Interagency Sea Level Rise Technical Report projects 10–12 inches (0.25–0.5 m) of U.S. coastal sea-level rise over the next 30 years, making coastal flooding 10 times more frequent.",
+          "source": "NOAA National Ocean Service (2022)",
+          "url": "https://oceanservice.noaa.gov/hazards/sealevelrise/sealevelrise-tech-report.html"
+        },
+        {
+          "text": "Without curbing global emissions, NOAA projects an additional 1.5 to 5 feet (0.5–1.5 m) of sea-level rise by 2100.",
+          "source": "NOAA National Ocean Service (2022)",
+          "url": "https://oceanservice.noaa.gov/hazards/sealevelrise/sealevelrise-tech-report.html"
+        },
+        {
+          "text": "California's 2024 Sea Level Rise Guidance (Ocean Protection Council) projects nearly 1 foot of rise by 2050 and potentially up to 12 feet by 2150 under extreme ice-sheet scenarios—threatening low-lying Seal Beach and Long Beach harbors just 5 miles from Cypress.",
+          "source": "California Ocean Protection Council (June 4, 2024)",
+          "url": "https://opc.ca.gov/2024/06/for-immediate-release-ocean-protection-council-adopts-updated-guidance-to-help-california-prepare-for-and-adapt-to-rising-seas/"
+        }
+      ]
+    }
+  ]
+}

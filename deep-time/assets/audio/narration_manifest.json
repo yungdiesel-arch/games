@@ -1,0 +1,271 @@
+[
+  {
+    "id": "cretaceous",
+    "duration_s": 25.9,
+    "expected": "One hundred million years ago, there was no Cypress, no Orange County, and no coastal plain. Beneath where your home stands tonight lay an ancient Pacific forearc sea. Far to the east, magma cooled deep underground into the granite roots of the Peninsular Ranges\u2014the future Santa Ana Mountains\u2014while rivers washed boulders and sand into a restless Cretaceous ocean.",
+    "heard": "100 million years ago, there was no cypress, no orange county, and no coastal plain. Beneath where your home stands tonight, land ancient Pacific Foreark Sea. Far to the east, magma cooled deep underground into the granite roots of the peninsula ranges, the future Santa on a mountains, while rivers washed boulders and sand into a restless, cretaceous ocean.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 6.02,
+        "text": "100 million years ago, there was no cypress, no orange county, and no coastal plain."
+      },
+      {
+        "start": 6.52,
+        "end": 12.6,
+        "text": "Beneath where your home stands tonight, land ancient Pacific Foreark Sea. Far to the east,"
+      },
+      {
+        "start": 13.26,
+        "end": 19.2,
+        "text": "magma cooled deep underground into the granite roots of the peninsula ranges, the future Santa"
+      },
+      {
+        "start": 19.2,
+        "end": 24.24,
+        "text": "on a mountains, while rivers washed boulders and sand into a restless,"
+      },
+      {
+        "start": 24.24,
+        "end": 25.3,
+        "text": "cretaceous ocean."
+      }
+    ]
+  },
+  {
+    "id": "miocene",
+    "duration_s": 28.25,
+    "expected": "Fast-forward to twelve million years ago, in the Miocene epoch. The Los Angeles Basin was still submerged under a rich, sunlit sea. Above the future streets of Cypress, ancient baleen whales, dolphins, sea cows, and giant sharks patrolled deep marine waters. Over millions of years, their bones settled into thick seafloor sediments that geologists now uncover in the hills of Orange County.",
+    "heard": "Fast forward to 12 million years ago in the Miocene epic. The Los Angeles basin was still submerged under a rich, sunlit sea. Above the future streets of Cyprus, ancient Baliene whales, dolphins, sea cows, and giant sharks patrol deep marine waters. Over millions of years, their bones settled in a thick sea floor sediment that geologists now uncover in the hills of Orange County.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 4.3,
+        "text": "Fast forward to 12 million years ago in the Miocene epic."
+      },
+      {
+        "start": 4.96,
+        "end": 9.4,
+        "text": "The Los Angeles basin was still submerged under a rich, sunlit sea."
+      },
+      {
+        "start": 10.16,
+        "end": 15.68,
+        "text": "Above the future streets of Cyprus, ancient Baliene whales, dolphins, sea cows,"
+      },
+      {
+        "start": 16.38,
+        "end": 18.8,
+        "text": "and giant sharks patrol deep marine waters."
+      },
+      {
+        "start": 19.7,
+        "end": 23.84,
+        "text": "Over millions of years, their bones settled in a thick sea floor sediment"
+      },
+      {
+        "start": 23.84,
+        "end": 27.6,
+        "text": "that geologists now uncover in the hills of Orange County."
+      }
+    ]
+  },
+  {
+    "id": "pleistocene",
+    "duration_s": 31.25,
+    "expected": "Eighteen thousand years ago, at the peak of the last Ice Age, so much of Earth's water was locked in northern ice sheets that the Pacific Ocean sat roughly four hundred feet lower. The shoreline stretched miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin roamed Columbian mammoths, ground sloths, dire wolves, and saber-toothed cats\u2014until climate warming and massive wildfires transformed the region nearly thirteen thousand years ago.",
+    "heard": "18,000 years ago, at the peak of the Last Ice Age, so much of Earth's water was locked in northern ice sheets that the Pacific Ocean sat roughly 400 feet lower. The shoreline stretch miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin roamed giant mammoths, ground sloths, dire wolves, and saber-toothed cats, until climate warming and massive wildfires transformed the region nearly 13,000 years ago.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 5.86,
+        "text": "18,000 years ago, at the peak of the Last Ice Age, so much of Earth's water was locked in"
+      },
+      {
+        "start": 5.86,
+        "end": 11.92,
+        "text": "northern ice sheets that the Pacific Ocean sat roughly 400 feet lower. The shoreline stretch"
+      },
+      {
+        "start": 11.92,
+        "end": 18.12,
+        "text": "miles beyond Long Beach and Seal Beach. Across the cool, grassy plains of the Los Angeles Basin"
+      },
+      {
+        "start": 18.12,
+        "end": 26.0,
+        "text": "roamed giant mammoths, ground sloths, dire wolves, and saber-toothed cats, until climate warming and"
+      },
+      {
+        "start": 26.0,
+        "end": 30.76,
+        "text": "massive wildfires transformed the region nearly 13,000 years ago."
+      }
+    ]
+  },
+  {
+    "id": "tongva",
+    "duration_s": 28.73,
+    "expected": "For thousands of years before cities or freeways, this ground was the ancestral homeland of the Gabrielino-Tongva\u2014the People of the Earth. Natural springs, willow groves, and the braided waters of Coyote Creek, the San Gabriel River, and the Santa Ana River sustained a vibrant network of villages. Just a few miles southwest of Cypress lay Puvungna, a sacred ancestral village and place of origin for the Tongva people.",
+    "heard": "For thousands of years before cities or freeways, this ground was the ancestral homeland of the Gabrielino Tongva, the people of the Earth. Natural springs, willow groves, and the braided waters of Coyote Creek, the San Gabriel River, and the Santa Ana River sustained a vibrant network of villages. Just a few miles southwest of Cyprus lay Pouvona, a sacred ancestral village, and place of origin for the Tongva people.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 3.04,
+        "text": "For thousands of years before cities or freeways,"
+      },
+      {
+        "start": 3.5,
+        "end": 8.92,
+        "text": "this ground was the ancestral homeland of the Gabrielino Tongva, the people of the Earth."
+      },
+      {
+        "start": 9.58,
+        "end": 15.82,
+        "text": "Natural springs, willow groves, and the braided waters of Coyote Creek, the San Gabriel River,"
+      },
+      {
+        "start": 16.26,
+        "end": 19.62,
+        "text": "and the Santa Ana River sustained a vibrant network of villages."
+      },
+      {
+        "start": 20.5,
+        "end": 25.8,
+        "text": "Just a few miles southwest of Cyprus lay Pouvona, a sacred ancestral village,"
+      },
+      {
+        "start": 25.8,
+        "end": 28.14,
+        "text": "and place of origin for the Tongva people."
+      }
+    ]
+  },
+  {
+    "id": "rancho",
+    "duration_s": 33.98,
+    "expected": "In 1790, the Spanish Crown granted three hundred thousand acres of this coastal plain\u2014the Los Coyotes concession\u2014to soldier Manuel Nieto. By 1833, part of those lands became Rancho Los Alamitos, the Ranch of the Little Cottonwoods, named for the trees thriving beside the springs of Puvungna. For decades, cattle grazed across open grasslands stretching from the Pacific to the Santa Ana foothills, worked by Native vaqueros and generations of ranch hands.",
+    "heard": "In 1790, the Spanish Crown granted 300,000 acres of this coastal plain, the Los Coyotes concession, to soldier Manuel Nieto. By 1833, part of those lands became Rancho Los Alamitos, the ranch of the Little Cottonwoods, named for the trees beside the springs of Pouvona. For decades, cattle grazed across open grasslands stretching from the Pacific to the Santa Ana foothills, worked by native acaros and generations of ranch hands.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 5.36,
+        "text": "In 1790, the Spanish Crown granted 300,000 acres of this coastal plain,"
+      },
+      {
+        "start": 5.9,
+        "end": 9.38,
+        "text": "the Los Coyotes concession, to soldier Manuel Nieto."
+      },
+      {
+        "start": 10.16,
+        "end": 17.5,
+        "text": "By 1833, part of those lands became Rancho Los Alamitos, the ranch of the Little Cottonwoods,"
+      },
+      {
+        "start": 18.02,
+        "end": 26.1,
+        "text": "named for the trees beside the springs of Pouvona. For decades, cattle grazed across open grasslands"
+      },
+      {
+        "start": 26.1,
+        "end": 29.42,
+        "text": "stretching from the Pacific to the Santa Ana foothills,"
+      },
+      {
+        "start": 29.68,
+        "end": 33.3,
+        "text": "worked by native acaros and generations of ranch hands."
+      }
+    ]
+  },
+  {
+    "id": "dairy",
+    "duration_s": 32.38,
+    "expected": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind\u2014giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area the nickname Moo Valley, with about one thousand residents and more than thirteen thousand cows. On July 24, 1956, locals incorporated as Dairy City\u2014before voting 208 to 41 the very next summer to rename it Cypress.",
+    "heard": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind, giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area of the nickname Mu Valley, with about 1,000 residents and more than 13,000 cows. On July 24, 1956, locals incorporated as dairy city, before voting 208 to 41 the very next summer to rename its cypress.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 7.02,
+        "text": "In 1895, rows of cypress trees were planted around a one-room schoolyard to block the coastal wind,"
+      },
+      {
+        "start": 7.62,
+        "end": 13.88,
+        "text": "giving the future town its name. By the 1940s, dairy farming ruled the plain, earning the area"
+      },
+      {
+        "start": 13.88,
+        "end": 21.4,
+        "text": "of the nickname Mu Valley, with about 1,000 residents and more than 13,000 cows. On July 24,"
+      },
+      {
+        "start": 22.28,
+        "end": 31.12,
+        "text": "1956, locals incorporated as dairy city, before voting 208 to 41 the very next summer to rename its"
+      },
+      {
+        "start": 31.12,
+        "end": 31.66,
+        "text": "cypress."
+      }
+    ]
+  },
+  {
+    "id": "suburbs",
+    "duration_s": 30.72,
+    "expected": "Almost overnight, Moo Valley transformed. On the western edge of town, Frank Vessels' ranch had already grown into Los Alamitos Race Course, hosting its first parimutuel meet in 1951. In September 1966, Cypress College opened its futuristic campus on Valley View Street, followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the suburban Orange County grid connecting Long Beach to Anaheim.",
+    "heard": "Almost overnight, Mu Valley transformed. On the western edge of town, Frank Vessel's ranch had already grown into Los Alamitos race course, hosting its first official paramutual meet in 1951. In September 1966, Cypress College opened its futuristic campus on Valley View Street, followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 6.0,
+        "text": "Almost overnight, Mu Valley transformed. On the western edge of town, Frank Vessel's ranch had"
+      },
+      {
+        "start": 6.0,
+        "end": 12.98,
+        "text": "already grown into Los Alamitos race course, hosting its first official paramutual meet in 1951."
+      },
+      {
+        "start": 13.82,
+        "end": 19.68,
+        "text": "In September 1966, Cypress College opened its futuristic campus on Valley View Street,"
+      },
+      {
+        "start": 20.16,
+        "end": 29.98,
+        "text": "followed by the Civic Center in 1967. Pastures gave way to cul-de-sacs, boulevards, and the"
+      }
+    ]
+  },
+  {
+    "id": "tonight",
+    "duration_s": 30.86,
+    "expected": "Now look up. The sky above this model is calculated live for Cypress right now\u2014the real sun, moon, and stars turning over 90630. Seventy years into cityhood, fifty thousand neighbors live fifteen meters above sea level. Toggle the future sea-level slider to see what NOAA and California scientists project for the next century: a rising Pacific reshaping Long Beach, Seal Beach, and the coastal plain just miles from your door.",
+    "heard": "Now look up. The sky above this model is calculated live for Cyprus right now. The real sun, moon, and stars turning over 90630, 70 years into cityhood. 50,000 neighbors live 15 meters above sea level. Toggle the future sea level slider to see what NOAA and California scientists project for the next century. A rising Pacific reshaping long beach, seal beach, and the coastal plain just miles from the door.",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 6.98,
+        "text": "Now look up. The sky above this model is calculated live for Cyprus right now. The real sun, moon,"
+      },
+      {
+        "start": 7.62,
+        "end": 16.86,
+        "text": "and stars turning over 90630, 70 years into cityhood. 50,000 neighbors live 15 meters above sea level."
+      },
+      {
+        "start": 17.32,
+        "end": 22.46,
+        "text": "Toggle the future sea level slider to see what NOAA and California scientists project for the"
+      },
+      {
+        "start": 22.46,
+        "end": 30.3,
+        "text": "next century. A rising Pacific reshaping long beach, seal beach, and the coastal plain just miles from the door."
+      }
+    ]
+  }
+]
