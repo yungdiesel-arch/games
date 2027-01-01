@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b1a" />
+  <title>LumiHome — Portal-Born AR House Companion</title>
+  <meta name="description" content="Open a glowing portal in your room to hatch a persistent 3D virtual pet that learns your house, finds favorite and hiding spots, and lives on your phone." />
+  <meta property="og:title" content="LumiHome — Portal-Born AR House Companion" />
+  <meta property="og:description" content="Hatch a portal-born AR pet that learns your house as you walk around, discovers favorite & hiding spots, and plays spatial Hide-and-Seek." />
+  <meta property="og:image" content="https://yungdiesel-arch.github.io/games/lumihome/og-preview.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <video id="camera-video" class="hidden" autoplay playsinline muted></video>
+  <img id="room-backdrop" class="hidden" src="./assets/room-backdrop.jpg" alt="" />
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- Main Interactive Overlay (works in Phone Home, Room AR Preview & WebXR AR DOM Overlay) -->
+  <div id="ar-overlay">
+    <header class="hud-top">
+      <div id="btn-profile" class="pet-badge" role="button" tabindex="0">
+        <div class="pet-badge-row">
+          <span id="hud-name" class="pet-name">Lumi</span>
+          <span id="hud-stage" class="stage-pill">Star-Egg</span>
+        </div>
+        <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
+      </div>
+
+      <div class="top-right">
+        <div class="icon-row">
+          <button id="btn-audio" class="icon-btn" title="Sound" aria-label="Toggle Sound">🔊</button>
+          <button id="btn-journal" class="icon-btn" title="Memories Journal" aria-label="Journal">📖</button>
+          <button id="btn-settings" class="icon-btn" title="Backup & Info" aria-label="Settings">⚙️</button>
+        </div>
+        <div id="minimap-wrap" class="minimap-wrap" title="House Map (Tap to Tag Spot)">
+          <canvas id="minimap-canvas" width="220" height="220"></canvas>
+          <div id="minimap-lbl" class="minimap-lbl">House Map · 0.2 m²</div>
+        </div>
+      </div>
+    </header>
+
+    <div id="center-banner" class="center-banner">🌀 Tap the glowing Star-Egg 3 times to hatch your companion!</div>
+
+    <footer class="hud-bottom">
+      <!-- Real-time Needs Strip -->
+      <div class="needs-strip">
+        <div class="need-item">
+          <div class="need-head"><span>🍓 Food</span><span id="val-hunger">88%</span></div>
+          <div class="need-bar"><div id="bar-hunger" class="need-fill fill-hunger" style="width:88%"></div></div>
+        </div>
+        <div class="need-item">
+          <div class="need-head"><span>⚡ Energy</span><span id="val-energy">92%</span></div>
+          <div class="need-bar"><div id="bar-energy" class="need-fill fill-energy" style="width:92%"></div></div>
+        </div>
+        <div class="need-item">
+          <div class="need-head"><span>🎾 Fun</span><span id="val-fun">84%</span></div>
+          <div class="need-bar"><div id="bar-fun" class="need-fill fill-fun" style="width:84%"></div></div>
+        </div>
+        <div class="need-item">
+          <div class="need-head"><span>💛 Love</span><span id="val-affection">86%</span></div>
+          <div class="need-bar"><div id="bar-affection" class="need-fill fill-affection" style="width:86%"></div></div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher: Phone Home vs Live WebXR AR vs Sample Room AR Preview -->
+      <div class="mode-bar">
+        <button id="mode-home" class="mode-chip active">🏠 Phone Home</button>
+        <button id="mode-xr" class="mode-chip">✦ Enter House AR</button>
+        <button id="mode-preview" class="mode-chip">🛋️ Room AR Preview</button>
+      </div>
+
+      <!-- Bottom Action Dock -->
+      <nav class="dock">
+        <button id="btn-feed" class="dock-btn accent"><span class="ico">🍓</span>Feed</button>
+        <button id="btn-pet" class="dock-btn"><span class="ico">💛</span>Pet</button>
+        <button id="btn-walk" class="dock-btn"><span class="ico">🐾</span>Explore</button>
+        <button id="btn-hide" class="dock-btn"><span class="ico">🙈</span>Hide&amp;Seek</button>
+        <button id="btn-tag" class="dock-btn"><span class="ico">📍</span>Tag Spot</button>
+      </nav>
+    </footer>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Tag Room / Hiding Spot Sheet -->
+  <div id="tag-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>📍 Teach Lumi This Spot</h2>
+        <button id="btn-tag-close" class="close-btn">✕</button>
+      </div>
+      <p class="note-txt">Tagging rooms &amp; hiding spots saves them relative to your Home Base portal bed so your pet remembers where to play and hide.</p>
+      <div class="chip-grid" id="quick-rooms">
+        <button class="tag-chip" data-kind="room" data-name="Couch">🛋️ Couch</button>
+        <button class="tag-chip" data-kind="room" data-name="Kitchen">🍳 Kitchen</button>
+        <button class="tag-chip" data-kind="room" data-name="Bedroom">🛏️ Bedroom</button>
+        <button class="tag-chip" data-kind="room" data-name="Desk">💻 Desk</button>
+        <button class="tag-chip" data-kind="hiding" data-name="Under Table">🙈 Under Table</button>
+        <button class="tag-chip" data-kind="hiding" data-name="Behind Couch">🙈 Behind Couch</button>
+      </div>
+      <div class="input-row">
+        <input id="custom-spot-name" class="text-input" placeholder="Custom spot name…" maxlength="24" />
+        <button id="btn-save-room" class="btn btn-primary">Room</button>
+        <button id="btn-save-hide" class="btn btn-secondary">🙈 Hide</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pet Profile & Personality Sheet -->
+  <div id="profile-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2 id="prof-title">✨ Companion Profile</h2>
+        <button id="btn-prof-close" class="close-btn">✕</button>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><strong id="prof-stage">Baby</strong><span id="prof-next">Juvenile in 3d</span></div>
+        <div class="stat-box"><strong id="prof-size">13 cm</strong><span>AR Scale</span></div>
+        <div class="stat-box"><strong id="prof-area">0.2 m²</strong><span>House Mapped</span></div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><strong id="prof-traits">Curious</strong><span>Personality</span></div>
+        <div class="stat-box"><strong id="prof-fav">Home Base</strong><span>Favorite Spot</span></div>
+        <div class="stat-box"><strong id="prof-hides">0</strong><span>Hide &amp; Seek Wins</span></div>
+      </div>
+      <p id="prof-dna" class="note-txt"></p>
+      <div class="input-row">
+        <input id="rename-input" class="text-input" placeholder="Rename your pet…" maxlength="18" />
+        <button id="btn-rename-save" class="btn btn-primary">Save Name</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Memories / Journal Log Sheet -->
+  <div id="journal-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>📖 Memories &amp; Journal</h2>
+        <button id="btn-journal-close" class="close-btn">✕</button>
+      </div>
+      <div id="journal-list" class="journal-list"></div>
+    </div>
+  </div>
+
+  <!-- Settings, Backup & Honest AR Info Sheet -->
+  <div id="settings-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>⚙️ Backup, Growth &amp; House AR</h2>
+        <button id="btn-settings-close" class="close-btn">✕</button>
+      </div>
+      <p class="note-txt"><strong>How House Learning Works:</strong> Chrome WebXR does not expose persistent cloud anchors across sessions. Instead, LumiHome saves your house map relative to your <strong>Home Base</strong> portal bed. In future AR sessions, tap the same real spot on your floor to re-align all your learned rooms, favorite spots, and hiding spots.</p>
+      <button id="btn-export" class="btn btn-primary">⬇ Export Local Backup (.json)</button>
+      <button id="btn-import" class="btn btn-secondary">⬆ Import Backup (.json)</button>
+      <input id="import-file" type="file" accept="application/json" class="hidden" />
+      <button id="btn-grow-day" class="btn btn-secondary">⏩ Preview +3 Days Growth</button>
+      <button id="btn-realign-info" class="btn btn-secondary">🌀 Re-Anchor Home Base (in AR)</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

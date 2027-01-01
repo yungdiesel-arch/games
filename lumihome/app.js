@@ -1,0 +1,887 @@
+// LumiHome — Main Controller (WebXR House AR + Cozy 3D Phone Home + Room AR Preview)
+import * as THREE from "./lib/three.module.min.js";
+import {
+  loadState, saveState, getLifeStage, getTopTraits, getMood,
+  addJournal, decayNeeds, clamp,
+} from "./pet.js";
+import { createPortalBed, buildEgg3D, buildPet3D, getGlowTexture } from "./pet3d.js";
+import {
+  recordExplorationStep, tagHouseZone, boostNearestZone,
+  getHouseStats, pickHidingSpot, HouseDiorama3D, renderMinimap,
+} from "./house.js";
+import { PetAudio } from "./audio.js";
+
+const $ = (id) => document.getElementById(id);
+
+const canvas = $("gl-canvas");
+const roomImg = $("room-backdrop");
+const overlayEl = $("ar-overlay");
+const bannerEl = $("center-banner");
+const minimapCanvas = $("minimap-canvas");
+
+// Load persistent pet & house map
+const loaded = loadState();
+let state = loaded.state;
+const audio = new PetAudio();
+
+// Three.js Renderer (alpha: true for WebXR & Room Preview)
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  powerPreference: "high-performance",
+  preserveDrawingBuffer: true,
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.xr.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.02, 24);
+
+// Cozy twilight lighting
+const hemiLight = new THREE.HemisphereLight(0xbbeeff, 0x261a4a, 1.35);
+const dirLight = new THREE.DirectionalLight(0xfff4e6, 1.45);
+dirLight.position.set(1.4, 2.6, 1.8);
+const rimLight = new THREE.DirectionalLight(0x88e8ff, 0.8);
+rimLight.position.set(-1.5, 0.8, -1.4);
+scene.add(hemiLight, dirLight, rimLight);
+
+// Hit-test reticle for WebXR Home Base placement
+const reticle = new THREE.Group();
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+const retRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.11, 0.14, 36).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x67f3ff, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+);
+reticle.add(retRing);
+scene.add(reticle);
+
+// Home Base Coordinate Frame Root (everything in the house map lives inside this Group!)
+const homeRoot = new THREE.Group();
+scene.add(homeRoot);
+
+const portalBed = createPortalBed();
+homeRoot.add(portalBed);
+
+const diorama = new HouseDiorama3D(homeRoot);
+diorama.sync(state);
+
+// Active 3D Egg or Pet Rig
+let eggRig = null;
+let petRig = null;
+let currentBuiltStage = null;
+const petPos = new THREE.Vector3(state.house.petPos.x || 0, 0, state.house.petPos.z || 0);
+const petTarget = new THREE.Vector3(petPos.x, 0, petPos.z);
+let petFacing = 0;
+let petHappyTimer = 0;
+let eggWobbleBoost = 0;
+
+// Tossed Star-Berry Treat
+const treatGroup = new THREE.Group();
+treatGroup.visible = false;
+const treatCore = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.026, 1),
+  new THREE.MeshStandardMaterial({ color: 0xffb36b, emissive: 0xff78b8, emissiveIntensity: 0.8, roughness: 0.2 })
+);
+const treatHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: getGlowTexture(), color: 0xffe082, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+}));
+treatHalo.scale.set(0.14, 0.14, 1);
+treatGroup.add(treatCore, treatHalo);
+homeRoot.add(treatGroup);
+let treatActive = false;
+
+function rebuildPetOrEgg() {
+  if (eggRig) { homeRoot.remove(eggRig.root); eggRig = null; }
+  if (petRig) { homeRoot.remove(petRig.root); petRig = null; }
+  const stage = getLifeStage(state.pet);
+  currentBuiltStage = stage.id;
+  if (!state.pet.hatched) {
+    eggRig = buildEgg3D(state.pet.dna);
+    eggRig.root.position.set(0, 0, 0);
+    homeRoot.add(eggRig.root);
+  } else {
+    petRig = buildPet3D(state.pet.dna, stage.id);
+    petRig.setStageScale(stage.scale);
+    petRig.root.position.copy(petPos);
+    homeRoot.add(petRig.root);
+  }
+}
+rebuildPetOrEgg();
+
+// App Mode & WebXR State
+let appMode = "home"; // "home" | "xr" | "preview"
+let walkMode = "explore"; // "explore" | "follow"
+let hideGame = null; // null | { spot, giggleTimer, hapticTimer, found }
+let xrSession = null;
+let xrHitTestSource = null;
+let xrAnchor = null;
+let lastHitResult = null;
+let xrBasePlaced = false;
+let lastRecordPos = new THREE.Vector3(999, 0, 999);
+let depthCoverCooldown = 0;
+
+// Camera Orbit State (Phone Home & Room AR Preview)
+let orbitYaw = 0.22;
+let orbitPitch = 0.48;
+let orbitDist = 1.65;
+let dragging = false, dragMoved = false, lastPx = 0, lastPy = 0;
+
+// UI Helpers
+let toastTimer = 0;
+function showToast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+function spawnPopEmoji(emoji, x = window.innerWidth * 0.5, y = window.innerHeight * 0.48) {
+  const el = document.createElement("div");
+  el.className = "fx-pop";
+  el.textContent = emoji;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 980);
+}
+
+function updateHUD() {
+  const stage = getLifeStage(state.pet);
+  const mood = getMood(state.pet);
+  const hStats = getHouseStats(state);
+  $("hud-name").textContent = state.pet.name;
+  $("hud-stage").textContent = stage.label;
+  $("hud-mood").textContent = state.pet.hatched
+    ? `${mood.emoji} ${mood.label} · ${getTopTraits(state.pet)[0]}`
+    : `🥚 Tap Star-Egg (${state.pet.eggTaps}/3) to hatch`;
+
+  for (const k of ["hunger", "energy", "fun", "affection"]) {
+    const v = Math.round(state.pet.needs[k]);
+    $("val-" + k).textContent = v + "%";
+    $("bar-" + k).style.width = v + "%";
+  }
+
+  $("minimap-lbl").textContent = `House · ${hStats.sqM} m² (${hStats.rooms + hStats.hiding} spots)`;
+  $("btn-walk").innerHTML = walkMode === "follow"
+    ? '<span class="ico">🚶</span>Follow'
+    : '<span class="ico">🐾</span>Explore';
+
+  if (!state.pet.hatched) {
+    bannerEl.textContent = `🌀 Tap the glowing Star-Egg (${3 - state.pet.eggTaps} left) to hatch your pet!`;
+    bannerEl.classList.remove("hidden", "hot");
+  } else if (hideGame) {
+    bannerEl.classList.remove("hidden");
+  } else if (appMode === "xr" && !xrBasePlaced) {
+    bannerEl.textContent = "Point at your Home Base floor spot & tap the ring to anchor your house map";
+    bannerEl.classList.remove("hidden", "hot");
+  } else {
+    bannerEl.classList.add("hidden");
+  }
+}
+
+// Mode Switching
+function enterPhoneHome() {
+  stopXR();
+  appMode = "home";
+  roomImg.classList.add("hidden");
+  diorama.setVisible(true);
+  homeRoot.position.set(0, -0.15, 0);
+  homeRoot.rotation.set(0, 0, 0);
+  homeRoot.visible = true;
+  reticle.visible = false;
+  orbitYaw = 0.18; orbitPitch = 0.42; orbitDist = 1.38;
+  setModeButtons("mode-home");
+  updateHUD();
+}
+
+function enterRoomPreview() {
+  stopXR();
+  appMode = "preview";
+  roomImg.classList.remove("hidden");
+  diorama.setVisible(false);
+  homeRoot.position.set(0, -0.44, 0.2);
+  homeRoot.rotation.set(0, 0, 0);
+  homeRoot.visible = true;
+  reticle.visible = false;
+  orbitYaw = 0.0; orbitPitch = 0.26; orbitDist = 1.28;
+  setModeButtons("mode-preview");
+  updateHUD();
+}
+
+async function enterHouseXR() {
+  audio.init();
+  if (!navigator.xr) {
+    showToast("WebXR AR requires Android Chrome + ARCore — opening Room AR Preview");
+    return enterRoomPreview();
+  }
+  try {
+    const ok = await navigator.xr.isSessionSupported("immersive-ar");
+    if (!ok) {
+      showToast("This browser doesn't support WebXR AR — opening Room AR Preview");
+      return enterRoomPreview();
+    }
+    const baseInit = {
+      requiredFeatures: ["hit-test"],
+      optionalFeatures: ["dom-overlay", "anchors", "light-estimation", "depth-sensing"],
+      domOverlay: { root: overlayEl },
+      depthSensing: { usagePreference: ["cpu-optimized"], dataFormatPreference: ["luminance-alpha"] },
+    };
+    try {
+      xrSession = await navigator.xr.requestSession("immersive-ar", baseInit);
+    } catch {
+      // Fallback if depth-sensing options rejected
+      delete baseInit.depthSensing;
+      baseInit.optionalFeatures = ["dom-overlay", "anchors", "light-estimation"];
+      xrSession = await navigator.xr.requestSession("immersive-ar", baseInit);
+    }
+
+    renderer.xr.setReferenceSpaceType("local");
+    await renderer.xr.setSession(xrSession);
+    const viewerSpace = await xrSession.requestReferenceSpace("viewer");
+    xrHitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+
+    appMode = "xr";
+    xrBasePlaced = false;
+    xrAnchor = null;
+    roomImg.classList.add("hidden");
+    diorama.setVisible(false);
+    homeRoot.visible = false;
+    setModeButtons("mode-xr");
+    updateHUD();
+
+    xrSession.addEventListener("select", onXRSelect);
+    xrSession.addEventListener("end", () => {
+      xrSession = null; xrHitTestSource = null; xrAnchor = null;
+      enterPhoneHome();
+    });
+  } catch {
+    showToast("Could not start WebXR AR — opening Room AR Preview");
+    enterRoomPreview();
+  }
+}
+
+function stopXR() {
+  if (xrSession) { xrSession.end().catch(() => {}); xrSession = null; }
+}
+
+function setModeButtons(activeId) {
+  for (const id of ["mode-home", "mode-xr", "mode-preview"]) {
+    $(id).classList.toggle("active", id === activeId);
+  }
+}
+
+function onXRSelect() {
+  if (!xrBasePlaced) {
+    if (!reticle.visible) return;
+    homeRoot.position.setFromMatrixPosition(reticle.matrix);
+    // Align yaw horizontally toward camera so saved house map aligns consistently!
+    const camPos = new THREE.Vector3();
+    camera.getWorldPosition(camPos);
+    const yaw = Math.atan2(camPos.x - homeRoot.position.x, camPos.z - homeRoot.position.z);
+    homeRoot.rotation.set(0, yaw, 0);
+    homeRoot.visible = true;
+    xrBasePlaced = true;
+    reticle.visible = false;
+    state.house.homeBaseAnchored = true;
+    if (lastHitResult && typeof lastHitResult.createAnchor === "function") {
+      lastHitResult.createAnchor().then((a) => { xrAnchor = a; }).catch(() => {});
+    }
+    audio.playHatchFanfare();
+    showToast("Home Base anchored! Walk around to teach " + state.pet.name + " your house");
+    saveState(state);
+    updateHUD();
+  } else if (!state.pet.hatched) {
+    tapEgg();
+  } else {
+    tossTreat();
+  }
+}
+
+// Pet Interactions
+function tapEgg(clientX, clientY) {
+  audio.init();
+  state.pet.eggTaps += 1;
+  eggWobbleBoost = 1.0;
+  audio.playChirp(null, 0.9 + state.pet.eggTaps * 0.22);
+  spawnPopEmoji("✨", clientX, clientY);
+  if (navigator.vibrate) { try { navigator.vibrate(25); } catch {} }
+
+  if (state.pet.eggTaps >= 3) {
+    state.pet.hatched = true;
+    state.pet.bornAt = Date.now();
+    petPos.set(0, 0, 0.02);
+    petTarget.copy(petPos);
+    petHappyTimer = 2.6;
+    rebuildPetOrEgg();
+    audio.playHatchFanfare();
+    spawnPopEmoji("🌟", clientX, clientY);
+    addJournal(state, "🐣", `${state.pet.name} hatched from the Star-Egg (${state.pet.dna.paletteName}, ${state.pet.dna.earStyle} ears)!`);
+    showToast(`🐣 ${state.pet.name} hatched! Tap to pet, feed, or explore your house!`);
+    if (navigator.vibrate) { try { navigator.vibrate([30, 40, 50]); } catch {} }
+  }
+  saveState(state);
+  updateHUD();
+}
+
+function petCompanion(clientX, clientY) {
+  audio.init();
+  if (!state.pet.hatched) return tapEgg(clientX, clientY);
+  if (hideGame) return winHideAndSeek(clientX, clientY);
+
+  petHappyTimer = 1.8;
+  state.pet.needs.affection = clamp(state.pet.needs.affection + 14, 0, 100);
+  state.pet.needs.fun = clamp(state.pet.needs.fun + 6, 0, 100);
+  state.pet.traits.cuddly += 0.8;
+  state.pet.stats.pets += 1;
+  boostNearestZone(state, petPos.x, petPos.z, 2, "petted");
+  audio.playPurr();
+  spawnPopEmoji("💛", clientX, clientY);
+  if (navigator.vibrate) { try { navigator.vibrate([18, 25, 18]); } catch {} }
+  diorama.sync(state);
+  saveState(state);
+  updateHUD();
+}
+
+function tossTreat(localPt = null) {
+  audio.init();
+  if (!state.pet.hatched) return tapEgg();
+  if (hideGame) { showToast("Find " + state.pet.name + " first!"); return; }
+
+  const p = localPt || new THREE.Vector3(
+    petPos.x + (Math.random() - 0.5) * 0.85,
+    0.03,
+    petPos.z + (Math.random() - 0.5) * 0.85
+  );
+  p.x = clamp(p.x, -1.8, 1.8);
+  p.z = clamp(p.z, -1.8, 1.8);
+  p.y = 0.03;
+  treatGroup.position.copy(p);
+  treatGroup.visible = true;
+  treatActive = true;
+  petTarget.set(p.x, 0, p.z);
+  audio.playChirp(null, 1.25);
+  showToast("🍓 Tossed a Star-Berry!");
+}
+
+function startHideAndSeek() {
+  audio.init();
+  if (!state.pet.hatched) return tapEgg();
+  if (hideGame) {
+    // Cancel active hide & seek
+    hideGame = null;
+    petRig?.setHidingVisual(false);
+    showToast("Hide-and-Seek ended — " + state.pet.name + " came back out!");
+    updateHUD();
+    return;
+  }
+  const spot = pickHidingSpot(state);
+  hideGame = { spot, giggleTimer: 0.6, hapticTimer: 1.0 };
+  petPos.set(spot.x, 0, spot.z);
+  petTarget.set(spot.x, 0, spot.z);
+  petRig?.setHidingVisual(true);
+  bannerEl.textContent = `🙈 ${state.pet.name} hid near ${spot.label}! Follow the spatial giggles & tap it!`;
+  bannerEl.classList.remove("hidden");
+  showToast(`🙈 Hide & Seek started! Listen for ${state.pet.name}'s giggles!`);
+  updateHUD();
+}
+
+function winHideAndSeek(clientX, clientY) {
+  const spotName = hideGame?.spot?.label || "a hiding spot";
+  hideGame = null;
+  petRig?.setHidingVisual(false);
+  petHappyTimer = 2.5;
+  state.pet.needs.fun = clamp(state.pet.needs.fun + 26, 0, 100);
+  state.pet.needs.affection = clamp(state.pet.needs.affection + 15, 0, 100);
+  state.pet.traits.playful += 1.5;
+  state.pet.stats.hidesWon += 1;
+  boostNearestZone(state, petPos.x, petPos.z, 4, "hide-and-seek");
+  addJournal(state, "🎉", `You found ${state.pet.name} hiding at ${spotName}!`);
+  audio.playHatchFanfare();
+  spawnPopEmoji("🎉", clientX, clientY);
+  if (navigator.vibrate) { try { navigator.vibrate([30, 30, 60]); } catch {} }
+  showToast(`🎉 Found ${state.pet.name} at ${spotName}!`);
+  diorama.sync(state);
+  saveState(state);
+  updateHUD();
+}
+
+// Raycast Tap on Pet or Floor
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+function handleTap(clientX, clientY) {
+  audio.init();
+  ndc.x = (clientX / window.innerWidth) * 2 - 1;
+  ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+
+  const hitObj = state.pet.hatched ? petRig?.hit : eggRig?.hit;
+  if (hitObj) {
+    const hits = raycaster.intersectObject(hitObj, false);
+    if (hits.length > 0) {
+      petCompanion(clientX, clientY);
+      return;
+    }
+  }
+
+  // Otherwise tap floor to guide pet to explore that spot
+  if (state.pet.hatched && !hideGame) {
+    floorPlane.constant = -homeRoot.position.y;
+    const hitPt = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
+      const localPt = homeRoot.worldToLocal(hitPt.clone());
+      localPt.x = clamp(localPt.x, -2.2, 2.2);
+      localPt.z = clamp(localPt.z, -2.2, 2.2);
+      petTarget.set(localPt.x, 0, localPt.z);
+      recordExplorationStep(state, localPt.x, localPt.z);
+      diorama.sync(state);
+      spawnPopEmoji("🐾", clientX, clientY);
+    }
+  }
+}
+
+// Orbit & Tap Pointer Listeners
+canvas.addEventListener("pointerdown", (e) => {
+  dragging = true; dragMoved = false; lastPx = e.clientX; lastPy = e.clientY;
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!dragging || appMode === "xr") return;
+  const dx = e.clientX - lastPx, dy = e.clientY - lastPy;
+  if (Math.hypot(dx, dy) > 6) dragMoved = true;
+  orbitYaw -= dx * 0.008;
+  orbitPitch = clamp(orbitPitch + dy * 0.006, 0.14, 1.18);
+  lastPx = e.clientX; lastPy = e.clientY;
+});
+canvas.addEventListener("pointerup", (e) => {
+  if (dragging && !dragMoved) handleTap(e.clientX, e.clientY);
+  dragging = false;
+});
+canvas.addEventListener("wheel", (e) => {
+  if (appMode === "xr") return;
+  orbitDist = clamp(orbitDist + e.deltaY * 0.0012, 0.75, 3.2);
+}, { passive: true });
+
+// Sheets: Tag Spot, Profile, Journal, Settings/Backup
+function openTagSheet() { $("tag-sheet").classList.remove("hidden"); }
+function closeTagSheet() { $("tag-sheet").classList.add("hidden"); }
+
+function saveTaggedSpot(name, kind) {
+  const pos = walkMode === "follow" && appMode === "xr" ? getCameraLocalPos() : petPos;
+  const z = tagHouseZone(state, name, pos.x, pos.z, kind);
+  if (z) {
+    diorama.sync(state);
+    saveState(state);
+    updateHUD();
+    showToast(kind === "hiding" ? `🙈 Saved hiding spot "${z.name}"!` : `📍 Saved room "${z.name}"!`);
+    closeTagSheet();
+  }
+}
+
+function openProfileSheet() {
+  const st = getLifeStage(state.pet);
+  const h = getHouseStats(state);
+  $("prof-title").textContent = `✨ ${state.pet.name}'s Profile`;
+  $("prof-stage").textContent = st.label;
+  $("prof-next").textContent = st.nextIn;
+  $("prof-size").textContent = st.cm + " cm";
+  $("prof-area").textContent = h.sqM + " m²";
+  $("prof-traits").textContent = getTopTraits(state.pet).join(" · ");
+  $("prof-fav").textContent = h.favName;
+  $("prof-hides").textContent = String(state.pet.stats.hidesWon);
+  $("prof-dna").textContent = `DNA Seed #${state.pet.dna.seed} · ${state.pet.dna.paletteName} coat · ${state.pet.dna.earStyle} ears · ${state.pet.dna.tailStyle} tail`;
+  $("rename-input").value = state.pet.name;
+  $("profile-sheet").classList.remove("hidden");
+}
+
+function openJournalSheet() {
+  const list = $("journal-list");
+  list.innerHTML = state.journal.map((j) => {
+    const dt = new Date(j.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return `<div class="j-row"><span class="j-ico">${j.icon}</span><div>${j.text}<span class="j-time">${dt}</span></div></div>`;
+  }).join("");
+  $("journal-sheet").classList.remove("hidden");
+}
+
+// Wire Buttons
+$("mode-home").addEventListener("click", enterPhoneHome);
+$("mode-xr").addEventListener("click", enterHouseXR);
+$("mode-preview").addEventListener("click", enterRoomPreview);
+
+$("btn-feed").addEventListener("click", () => tossTreat());
+$("btn-pet").addEventListener("click", () => petCompanion());
+$("btn-walk").addEventListener("click", () => {
+  walkMode = walkMode === "follow" ? "explore" : "follow";
+  showToast(walkMode === "follow" ? "🚶 Follow Mode: walk around & Lumi will follow!" : "🐾 Explore Mode: Lumi roams freely!");
+  updateHUD();
+});
+$("btn-hide").addEventListener("click", startHideAndSeek);
+$("btn-tag").addEventListener("click", openTagSheet);
+$("minimap-wrap").addEventListener("click", openTagSheet);
+
+$("btn-tag-close").addEventListener("click", closeTagSheet);
+document.querySelectorAll("#quick-rooms .tag-chip").forEach((btn) => {
+  btn.addEventListener("click", () => saveTaggedSpot(btn.dataset.name, btn.dataset.kind));
+});
+$("btn-save-room").addEventListener("click", () => saveTaggedSpot($("custom-spot-name").value, "room"));
+$("btn-save-hide").addEventListener("click", () => saveTaggedSpot($("custom-spot-name").value, "hiding"));
+
+$("btn-profile").addEventListener("click", openProfileSheet);
+$("btn-prof-close").addEventListener("click", () => $("profile-sheet").classList.add("hidden"));
+$("btn-rename-save").addEventListener("click", () => {
+  const n = $("rename-input").value.trim().slice(0, 18);
+  if (n) {
+    state.pet.name = n;
+    saveState(state);
+    updateHUD();
+    openProfileSheet();
+    showToast("Renamed to " + n + "!");
+  }
+});
+
+$("btn-journal").addEventListener("click", openJournalSheet);
+$("btn-journal-close").addEventListener("click", () => $("journal-sheet").classList.add("hidden"));
+
+$("btn-audio").addEventListener("click", () => {
+  const muted = audio.toggleMute();
+  $("btn-audio").textContent = muted ? "🔇" : "🔊";
+});
+
+$("btn-settings").addEventListener("click", () => $("settings-sheet").classList.remove("hidden"));
+$("btn-settings-close").addEventListener("click", () => $("settings-sheet").classList.add("hidden"));
+
+$("btn-export").addEventListener("click", () => {
+  saveState(state);
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `lumihome-${state.pet.name.toLowerCase()}-backup.json`;
+  a.click();
+  showToast("Backup exported!");
+});
+$("btn-import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed?.pet || !parsed?.house) throw new Error("Invalid");
+    state = parsed;
+    petPos.set(state.house.petPos.x || 0, 0, state.house.petPos.z || 0);
+    petTarget.copy(petPos);
+    rebuildPetOrEgg();
+    diorama.sync(state);
+    saveState(state);
+    updateHUD();
+    showToast("Backup restored! Welcome back, " + state.pet.name);
+    $("settings-sheet").classList.add("hidden");
+  } catch {
+    showToast("Invalid backup file");
+  }
+});
+
+$("btn-grow-day").addEventListener("click", () => {
+  if (!state.pet.hatched) { showToast("Hatch your Star-Egg first!"); return; }
+  const prev = getLifeStage(state.pet).label;
+  state.pet.bonusDays = (state.pet.bonusDays || 0) + 3;
+  const next = getLifeStage(state.pet).label;
+  if (next !== prev) {
+    addJournal(state, "🌟", `${state.pet.name} grew into a ${next}!`);
+    rebuildPetOrEgg();
+    audio.playHatchFanfare();
+    showToast(`🌟 ${state.pet.name} grew into a ${next}!`);
+  } else {
+    showToast(`${state.pet.name} is now ${Math.round(getLifeStage(state.pet).days || 0)} days old!`);
+  }
+  saveState(state);
+  updateHUD();
+});
+
+$("btn-realign-info").addEventListener("click", () => {
+  $("settings-sheet").classList.add("hidden");
+  if (appMode === "xr") {
+    xrBasePlaced = false;
+    homeRoot.visible = false;
+    updateHUD();
+  } else {
+    enterHouseXR();
+  }
+});
+
+// Helper: camera position in Home-Base-local floor coordinates
+const _camWorld = new THREE.Vector3();
+const _camLocal = new THREE.Vector3();
+const _camFwd = new THREE.Vector3();
+const _camUp = new THREE.Vector3();
+const _petWorld = new THREE.Vector3();
+
+function getCameraLocalPos() {
+  camera.getWorldPosition(_camWorld);
+  _camLocal.copy(_camWorld);
+  homeRoot.worldToLocal(_camLocal);
+  return _camLocal;
+}
+
+// Resize handler
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+});
+
+// Startup
+enterPhoneHome();
+if (loaded.away) {
+  showToast(loaded.away.summary);
+}
+
+// Main 60 FPS Animation Loop
+let lastNow = performance.now();
+let wanderTimer = 2.5;
+let saveTimer = 0;
+let minimapTimer = 0;
+
+renderer.setAnimationLoop((now, frame) => {
+  const dt = Math.min(0.05, (now - lastNow) * 0.001);
+  lastNow = now;
+  const t = now * 0.001;
+
+  // 1. WebXR Hit-Test, Anchor & Depth-Sensing Occlusion
+  if (appMode === "xr" && frame) {
+    const refSpace = renderer.xr.getReferenceSpace();
+    if (!xrBasePlaced && xrHitTestSource && refSpace) {
+      const hits = frame.getHitTestResults(xrHitTestSource);
+      if (hits.length > 0) {
+        lastHitResult = hits[0];
+        const pose = lastHitResult.getPose(refSpace);
+        if (pose) {
+          reticle.visible = true;
+          reticle.matrix.fromArray(pose.transform.matrix);
+        }
+      } else {
+        reticle.visible = false;
+      }
+    }
+    if (xrAnchor && refSpace) {
+      const ap = frame.getPose(xrAnchor.anchorSpace, refSpace);
+      if (ap) homeRoot.position.setFromMatrixPosition(new THREE.Matrix4().fromArray(ap.transform.matrix));
+    }
+
+    // Optional WebXR Depth API obstacle / sheltered cover sensing
+    depthCoverCooldown -= dt;
+    if (xrBasePlaced && depthCoverCooldown <= 0 && typeof frame.getDepthInformation === "function") {
+      try {
+        const viewerPose = frame.getViewerPose(refSpace);
+        const view = viewerPose?.views?.[0];
+        if (view) {
+          const depthInfo = frame.getDepthInformation(view);
+          if (depthInfo && typeof depthInfo.getDepthInMeters === "function") {
+            const dMeters = depthInfo.getDepthInMeters(0.5, 0.5);
+            if (dMeters > 0.25 && dMeters < 0.95) {
+              const cLoc = getCameraLocalPos();
+              recordExplorationStep(state, cLoc.x, cLoc.z, { isCover: true, isObstacle: true });
+              depthCoverCooldown = 2.0;
+            }
+          }
+        }
+      } catch {}
+    }
+  } else {
+    // Smooth Orbit Camera for Phone Home & Room AR Preview
+    const focusX = homeRoot.position.x + (state.pet.hatched ? petPos.x * 0.65 : 0);
+    const focusZ = homeRoot.position.z + (state.pet.hatched ? petPos.z * 0.65 : 0);
+    camera.position.set(
+      focusX + Math.sin(orbitYaw) * Math.cos(orbitPitch) * orbitDist,
+      homeRoot.position.y + 0.14 + Math.sin(orbitPitch) * orbitDist,
+      focusZ + Math.cos(orbitYaw) * Math.cos(orbitPitch) * orbitDist
+    );
+    camera.lookAt(focusX, homeRoot.position.y + 0.12, focusZ);
+  }
+
+  // Update spatial audio listener
+  camera.getWorldPosition(_camWorld);
+  camera.getWorldDirection(_camFwd);
+  _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  audio.updateListener(_camWorld, _camFwd, _camUp);
+
+  portalBed.userData.update(t);
+  const camLocal = getCameraLocalPos();
+
+  // 2. Egg or Pet Simulation
+  if (!state.pet.hatched && eggRig) {
+    eggWobbleBoost = Math.max(0, eggWobbleBoost - dt * 1.4);
+    eggRig.update(t, eggWobbleBoost);
+  } else if (state.pet.hatched && petRig) {
+    decayNeeds(state.pet, dt);
+    if (petHappyTimer > 0) petHappyTimer = Math.max(0, petHappyTimer - dt);
+
+    // Check stage growth dynamically
+    const stage = getLifeStage(state.pet);
+    if (stage.id !== currentBuiltStage) rebuildPetOrEgg();
+
+    // Hide-and-Seek hot/cold spatial audio & haptic cues
+    if (hideGame) {
+      const dToUser = Math.hypot(camLocal.x - petPos.x, camLocal.z - petPos.z);
+      const cue = dToUser < 0.75 ? "🔥 BURNING HOT! Look right nearby & tap!"
+        : dToUser < 1.35 ? "🟠 WARM! Getting closer…"
+        : dToUser < 2.2 ? "🔵 COOL… keep searching!"
+        : "❄️ COLD… wander further!";
+      bannerEl.textContent = `🙈 Hide & Seek: ${cue}`;
+      bannerEl.classList.toggle("hot", dToUser < 0.9);
+
+      hideGame.giggleTimer -= dt;
+      if (hideGame.giggleTimer <= 0) {
+        hideGame.giggleTimer = clamp(dToUser * 1.1, 1.1, 3.2);
+        _petWorld.copy(petPos);
+        homeRoot.localToWorld(_petWorld);
+        audio.playGiggleSpatial(_petWorld);
+      }
+      hideGame.hapticTimer -= dt;
+      if (hideGame.hapticTimer <= 0 && dToUser < 1.5) {
+        hideGame.hapticTimer = clamp(dToUser * 0.65, 0.35, 1.4);
+        if (navigator.vibrate) { try { navigator.vibrate(dToUser < 0.8 ? 35 : 15); } catch {} }
+      }
+      petRig.animate(dt, t, { speed: 0, hiding: true, lookTargetLocal: null });
+    } else {
+      // Autonomous wandering or Follow-Me walking
+      if (treatActive) {
+        petTarget.set(treatGroup.position.x, 0, treatGroup.position.z);
+        treatCore.rotation.y = t * 3.5;
+        treatGroup.position.y = 0.032 + Math.abs(Math.sin(t * 5)) * 0.018;
+      } else if (walkMode === "follow" && appMode === "xr") {
+        // Follow behind user's footsteps in real room!
+        const distU = Math.hypot(camLocal.x - petPos.x, camLocal.z - petPos.z);
+        if (distU > 0.65) {
+          petTarget.set(camLocal.x, 0, camLocal.z);
+        }
+      } else {
+        wanderTimer -= dt;
+        if (wanderTimer <= 0) {
+          wanderTimer = 3.6 + Math.random() * 4.5;
+          // Prefer roaming between learned favorite zones & Home Base!
+          if (state.house.zones.length > 1 && Math.random() < 0.68) {
+            const zn = state.house.zones[Math.floor(Math.random() * state.house.zones.length)];
+            petTarget.set(zn.x + (Math.random() - 0.5) * 0.25, 0, zn.z + (Math.random() - 0.5) * 0.25);
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            const r = 0.22 + Math.random() * 0.72;
+            petTarget.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+          }
+        }
+      }
+
+      // Move smoothly toward petTarget
+      const dx = petTarget.x - petPos.x;
+      const dz = petTarget.z - petPos.z;
+      const dist = Math.hypot(dx, dz);
+      let speed = 0;
+      if (dist > 0.04) {
+        const maxSpd = treatActive ? 0.52 : stage.id === "baby" ? 0.28 : 0.38;
+        speed = Math.min(maxSpd, dist * 1.8);
+        petPos.x += (dx / dist) * speed * dt;
+        petPos.z += (dz / dist) * speed * dt;
+        const desiredYaw = Math.atan2(dx, dz);
+        let diff = desiredYaw - petFacing;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        petFacing += diff * Math.min(1, dt * 8);
+      } else if (treatActive) {
+        // Ate the Star-Berry!
+        treatActive = false;
+        treatGroup.visible = false;
+        petHappyTimer = 1.9;
+        state.pet.needs.hunger = clamp(state.pet.needs.hunger + 22, 0, 100);
+        state.pet.needs.energy = clamp(state.pet.needs.energy + 8, 0, 100);
+        state.pet.traits.foodie += 0.9;
+        state.pet.stats.feeds += 1;
+        boostNearestZone(state, petPos.x, petPos.z, 3, "fed");
+        audio.playChirp(null, 1.45);
+        spawnPopEmoji("🍓");
+        diorama.sync(state);
+        saveState(state);
+        updateHUD();
+      }
+
+      // Record floor exploration tile whenever pet or user moves >= 0.35m
+      if (petPos.distanceTo(lastRecordPos) >= 0.35) {
+        lastRecordPos.copy(petPos);
+        recordExplorationStep(state, petPos.x, petPos.z);
+        state.house.petPos = { x: Math.round(petPos.x * 100) / 100, z: Math.round(petPos.z * 100) / 100 };
+        diorama.sync(state);
+      }
+
+      petRig.root.position.copy(petPos);
+      petRig.root.rotation.y = petFacing;
+
+      // Compute camera direction relative to pet for adorable eye/head tracking
+      const lookLocal = new THREE.Vector3(camLocal.x - petPos.x, camLocal.y - 0.14, camLocal.z - petPos.z);
+      lookLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), -petFacing);
+      petRig.animate(dt, t, {
+        speed,
+        happy: petHappyTimer,
+        sleepy: state.pet.needs.energy < 24,
+        hiding: false,
+        lookTargetLocal: lookLocal,
+      });
+    }
+  }
+
+  // Update minimap ~6 times/sec
+  minimapTimer += dt;
+  if (minimapTimer > 0.16) {
+    minimapTimer = 0;
+    renderMinimap(minimapCanvas, state, appMode === "xr" ? camLocal : null, petPos, !!hideGame);
+  }
+
+  // Autosave every 15s
+  saveTimer += dt;
+  if (saveTimer > 15) {
+    saveTimer = 0;
+    saveState(state);
+    updateHUD();
+  }
+
+  renderer.render(scene, camera);
+});
+
+// Register offline PWA Service Worker
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+// Clean demo/test hook for Playwright verification & media capture
+window.__LUMI__ = {
+  tapEgg: () => tapEgg(),
+  petCompanion: () => petCompanion(),
+  tossTreat: () => tossTreat(new THREE.Vector3(0.32, 0.03, 0.25)),
+  enterPhoneHome,
+  enterRoomPreview,
+  startHideAndSeek,
+  tagSpot: (name, kind) => saveTaggedSpot(name, kind),
+  openProfile: openProfileSheet,
+  closeProfile: () => $("profile-sheet").classList.add("hidden"),
+  openJournal: openJournalSheet,
+  closeJournal: () => $("journal-sheet").classList.add("hidden"),
+  openTagSheet,
+  closeTagSheet,
+  growDays: (d = 3) => {
+    state.pet.bonusDays = (state.pet.bonusDays || 0) + d;
+    rebuildPetOrEgg();
+    saveState(state);
+    updateHUD();
+  },
+  getStats: () => ({
+    name: state.pet.name,
+    hatched: state.pet.hatched,
+    stage: getLifeStage(state.pet).label,
+    house: getHouseStats(state),
+    mode: appMode,
+    hiding: !!hideGame,
+  }),
+};
