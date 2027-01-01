@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Signal Hill" />
+  <title>The Signal Hill Affair — 1947 Noir Mystery</title>
+  <meta name="description" content="Long Beach, 1947. An oil wildcatter is murdered beneath Derrick #7. Interrogate six suspects, connect clues on the Deduction Board, and uncover the truth in this voiced interactive noir mystery." />
+
+  <!-- Open Graph / Text Preview Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yungdiesel-arch.github.io/games/signal-hill/" />
+  <meta property="og:title" content="The Signal Hill Affair — 1947 Long Beach Noir Mystery" />
+  <meta property="og:description" content="Interactive voiced noir whodunit set in 1947 Long Beach. Hand-painted graphic-novel panels, original jazz score, Deduction Board, and 4 distinct endings." />
+  <meta property="og:image" content="https://yungdiesel-arch.github.io/games/signal-hill/assets/og-share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="The Signal Hill Affair — 1947 Noir Mystery" />
+  <meta name="twitter:description" content="Solve the murder at Derrick #7 in this voiced 1947 Long Beach noir mystery." />
+  <meta name="twitter:image" content="https://yungdiesel-arch.github.io/games/signal-hill/assets/og-share.jpg" />
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="film-grain" aria-hidden="true"></div>
+  <canvas id="rain-canvas" aria-hidden="true"></canvas>
+
+  <!-- TITLE SCREEN -->
+  <section id="title-screen" class="screen active">
+    <div class="title-backdrop">
+      <img src="assets/panels/loc_derrick.webp" alt="Signal Hill oil derricks in 1947 night rain" class="title-bg-img" />
+      <div class="title-scrim"></div>
+    </div>
+    <div class="title-content">
+      <div class="title-kicker">LONG BEACH, CALIFORNIA &bull; NOVEMBER 1947</div>
+      <h1 class="title-logo">THE SIGNAL HILL<br/><span>AFFAIR</span></h1>
+      <p class="title-tagline">An oil wildcatter lies dead beneath Derrick #7. Six suspects. Every one of them is lying.</p>
+      <div class="title-actions">
+        <button id="btn-continue" class="btn btn-primary hidden">Continue Investigation</button>
+        <button id="btn-new-game" class="btn btn-primary">Begin Investigation</button>
+        <button id="btn-chapters-title" class="btn btn-ghost hidden">Chapter Select</button>
+        <div class="title-sub-actions">
+          <button id="btn-share-title" class="btn btn-small">Share Case</button>
+          <button id="btn-install" class="btn btn-small hidden">Install App</button>
+        </div>
+      </div>
+      <div class="title-footer">Fully Voiced &bull; Original 1940s Jazz Score &bull; 4 Endings &bull; Offline PWA</div>
+    </div>
+  </section>
+
+  <!-- MAIN GAME SHELL -->
+  <main id="game-shell" class="screen">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="top-left">
+        <button id="btn-home" class="icon-btn" title="Title Screen" aria-label="Title Screen">&#8962;</button>
+        <div class="loc-pill">
+          <span class="loc-dot"></span>
+          <span id="hud-location">Pine Avenue</span>
+        </div>
+      </div>
+      <div class="top-right">
+        <button id="btn-audio-toggle" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound">&#128266;</button>
+        <button id="btn-share-hud" class="icon-btn" title="Share Game" aria-label="Share">&#8599;</button>
+        <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings">&#9881;</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: STORY / PANEL STAGE -->
+    <section id="view-scene" class="view active">
+      <div class="panel-stage" id="panel-stage">
+        <img id="panel-img" class="panel-img ken-burns" src="assets/panels/loc_office.webp" alt="Noir scene panel" />
+        <div class="panel-vignette"></div>
+        <div id="clue-toast" class="clue-toast hidden">
+          <span class="toast-badge">CLUE RECORDED</span>
+          <span id="clue-toast-title"></span>
+        </div>
+      </div>
+
+      <div class="dialogue-drawer">
+        <div class="speaker-row">
+          <div id="speaker-name" class="speaker-name">Jack Harlan</div>
+          <div class="speaker-tools">
+            <button id="btn-replay-voice" class="mini-btn" title="Replay Voice">&#9654; Voice</button>
+            <span id="beat-counter" class="beat-counter">1 / 8</span>
+          </div>
+        </div>
+        <div id="dialogue-text" class="dialogue-text"></div>
+        <div id="choices-container" class="choices-container hidden"></div>
+        <div id="advance-row" class="advance-row">
+          <button id="btn-next" class="btn btn-primary btn-next">Continue &#9656;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: CLUE NOTEBOOK & SUSPECTS -->
+    <section id="view-notebook" class="view">
+      <div class="view-header">
+        <h2>Case Notebook</h2>
+        <div class="subtabs">
+          <button class="subtab active" data-subtab="clues">Clues (<span id="nb-clue-count">0</span>/15)</button>
+          <button class="subtab" data-subtab="suspects">Suspects (6)</button>
+        </div>
+      </div>
+      <div id="notebook-clues-list" class="scroll-list"></div>
+      <div id="notebook-suspects-list" class="scroll-list hidden"></div>
+    </section>
+
+    <!-- VIEW 3: DEDUCTION BOARD -->
+    <section id="view-board" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Deduction Board</h2>
+          <p class="view-sub">Tap 2 or 3 related clues, then link them to unlock a case insight. Core insights unlocked: <strong id="core-ded-count">0 / 3</strong></p>
+        </div>
+      </div>
+      <div id="board-insights" class="insights-strip"></div>
+      <div class="board-workspace">
+        <div class="board-bar">
+          <span id="board-selection-status">Select clues below to connect</span>
+          <div class="board-bar-btns">
+            <button id="btn-clear-sel" class="mini-btn">Clear</button>
+            <button id="btn-link-clues" class="btn btn-primary btn-compact">Connect Clues</button>
+          </div>
+        </div>
+        <div id="board-feedback" class="board-feedback hidden"></div>
+        <div id="board-clues-grid" class="board-grid"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: 1947 LONG BEACH MAP -->
+    <section id="view-map" class="view">
+      <div class="view-header">
+        <div>
+          <h2>1947 Long Beach Map</h2>
+          <p class="view-sub">Tap a pin to travel across the city and question suspects.</p>
+        </div>
+      </div>
+      <div class="map-canvas-wrap">
+        <svg class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <!-- stylized 1947 Long Beach coast, Signal Hill contour, Pike & Port -->
+          <rect x="0" y="0" width="100" height="100" fill="#0d131d" />
+          <path d="M 0 76 Q 28 70, 52 82 T 100 88 L 100 100 L 0 100 Z" fill="#102533" />
+          <path d="M 0 76 Q 28 70, 52 82 T 100 88" fill="none" stroke="#2c6375" stroke-width="0.6" />
+          <ellipse cx="68" cy="24" rx="16" ry="11" fill="none" stroke="#4d3d22" stroke-width="0.5" stroke-dasharray="1.5 1" />
+          <ellipse cx="68" cy="24" rx="10" ry="6.5" fill="none" stroke="#6b5229" stroke-width="0.5" />
+          <!-- Roads -->
+          <line x1="18" y1="62" x2="50" y2="66" stroke="#253142" stroke-width="0.7" />
+          <line x1="50" y1="66" x2="68" y2="24" stroke="#253142" stroke-width="0.7" />
+          <line x1="30" y1="34" x2="44" y2="44" stroke="#253142" stroke-width="0.7" />
+          <line x1="44" y1="44" x2="50" y2="66" stroke="#253142" stroke-width="0.7" />
+          <line x1="50" y1="66" x2="82" y2="52" stroke="#253142" stroke-width="0.7" />
+          <line x1="34" y1="80" x2="58" y2="78" stroke="#253142" stroke-width="0.7" />
+          <text x="6" y="95" fill="#3a6e80" font-size="3.6" font-family="monospace">SAN PEDRO BAY</text>
+          <text x="58" y="12" fill="#8f7240" font-size="3.3" font-family="monospace">SIGNAL HILL</text>
+        </svg>
+        <div id="map-pins" class="map-pins"></div>
+      </div>
+      <div id="map-detail-card" class="map-detail-card"></div>
+    </section>
+
+    <!-- Bottom Navigation Dock -->
+    <nav class="bottom-nav" aria-label="Investigation tools">
+      <button class="nav-btn active" data-view="scene">
+        <span class="nav-icon">&#127916;</span>
+        <span>Scene</span>
+      </button>
+      <button class="nav-btn" data-view="notebook">
+        <span class="nav-icon">&#128211;</span>
+        <span>Notebook</span>
+        <span id="badge-clues" class="nav-badge">0</span>
+      </button>
+      <button class="nav-btn" data-view="board">
+        <span class="nav-icon">&#128204;</span>
+        <span>Board</span>
+        <span id="badge-board" class="nav-badge">0/3</span>
+      </button>
+      <button class="nav-btn" data-view="map">
+        <span class="nav-icon">&#128506;</span>
+        <span>Map</span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- ENDING OVERLAY -->
+  <div id="ending-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card ending-card">
+      <div class="ending-kicker">CASE CONCLUDED</div>
+      <h2 id="ending-title">Ending I: The True Verdict</h2>
+      <p id="ending-subtitle" class="ending-sub"></p>
+      <div id="ending-stats" class="ending-stats"></div>
+      <div class="modal-actions">
+        <button id="btn-ending-share" class="btn btn-primary">Share Result</button>
+        <button id="btn-ending-chapters" class="btn btn-ghost">Chapter Select / Try Another Ending</button>
+        <button id="btn-ending-title" class="btn btn-small">Return to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS & CHAPTERS MODAL -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Case File Settings</h3>
+        <button id="btn-close-settings" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="setting-row">
+        <label for="opt-voice">Voice Acting</label>
+        <input type="checkbox" id="opt-voice" checked />
+      </div>
+      <div class="setting-row">
+        <label for="opt-speed">Text Speed</label>
+        <select id="opt-speed">
+          <option value="normal">Normal</option>
+          <option value="fast">Fast</option>
+          <option value="instant">Instant</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="opt-vol-voice">Voice Volume</label>
+        <input type="range" id="opt-vol-voice" min="0" max="1" step="0.05" value="0.95" />
+      </div>
+      <div class="setting-row">
+        <label for="opt-vol-music">Jazz Score Volume</label>
+        <input type="range" id="opt-vol-music" min="0" max="1" step="0.05" value="0.32" />
+      </div>
+      <div class="setting-row">
+        <label for="opt-vol-amb">Ambience Volume</label>
+        <input type="range" id="opt-vol-amb" min="0" max="1" step="0.05" value="0.28" />
+      </div>
+      <div id="chapters-section" class="chapters-section hidden">
+        <h4>Chapter Select</h4>
+        <div id="chapters-list" class="chapters-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-reset-save" class="btn btn-danger">Reset Investigation</button>
+      </div>
+      <p class="disclaimer">All characters, businesses, and events are entirely fictional. Original noir jazz score &amp; procedural ambience.</p>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="global-toast" class="global-toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

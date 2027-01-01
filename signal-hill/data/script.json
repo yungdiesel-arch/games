@@ -1,0 +1,1574 @@
+{
+  "meta": {
+    "title": "The Signal Hill Affair",
+    "subtitle": "Long Beach, California — November 1947",
+    "version": "1.0.0",
+    "author": "Grok Bot",
+    "disclaimer": "All characters, businesses, and events are entirely fictional."
+  },
+  "characters": {
+    "jack": {
+      "id": "jack",
+      "name": "Jack Harlan",
+      "role": "Private Investigator",
+      "voice": "en-US-AndrewNeural",
+      "rate": "-4%",
+      "pitch": "-4Hz",
+      "color": "#e2a84b",
+      "bio": "Ex-Long Beach PD homicide detective turned private eye with an office above a Pine Avenue pawnshop."
+    },
+    "narrator": {
+      "id": "narrator",
+      "name": "Jack Harlan (Inner Monologue)",
+      "role": "Narrator",
+      "voice": "en-US-ChristopherNeural",
+      "rate": "-6%",
+      "pitch": "-4Hz",
+      "color": "#c8b08a",
+      "bio": "Jack's hardboiled internal commentary."
+    },
+    "evelyn": {
+      "id": "evelyn",
+      "name": "Evelyn Vance",
+      "role": "Estranged Wife",
+      "voice": "en-US-AriaNeural",
+      "rate": "-4%",
+      "pitch": "-2Hz",
+      "color": "#52b788",
+      "bio": "Former bit-part actress and Artie Vance's estranged second wife. Lives in an Alamitos Heights Craftsman bungalow."
+    },
+    "vic": {
+      "id": "vic",
+      "name": "Vic Marlowe",
+      "role": "Lease 19 Foreman",
+      "voice": "en-US-GuyNeural",
+      "rate": "-5%",
+      "pitch": "-6Hz",
+      "color": "#d4845a",
+      "bio": "Roughneck foreman on Lease 19 for twelve years. Knows every valve and wrench on Signal Hill."
+    },
+    "clara": {
+      "id": "clara",
+      "name": "Clara Delgado",
+      "role": "Press-Dispatch Reporter",
+      "voice": "en-US-AvaNeural",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "color": "#5aa9c7",
+      "bio": "Relentless crime reporter for the Long Beach Press-Dispatch investigating illegal slant-drilling."
+    },
+    "ruby": {
+      "id": "ruby",
+      "name": "Ruby St. Clair",
+      "role": "Velvet Derrick Vocalist",
+      "voice": "en-US-JennyNeural",
+      "rate": "-6%",
+      "pitch": "-4Hz",
+      "color": "#d95d67",
+      "bio": "Jazz singer and co-owner of The Velvet Derrick on Ocean Boulevard. Artie held her club's mortgage."
+    },
+    "eddie": {
+      "id": "eddie",
+      "name": "Eddie Chen",
+      "role": "Port Warehouse Broker",
+      "voice": "en-US-EricNeural",
+      "rate": "-3%",
+      "pitch": "-2Hz",
+      "color": "#8fb3c9",
+      "bio": "Soft-spoken import-export broker operating Port Warehouse 4 down at the Port of Long Beach."
+    },
+    "kowalski": {
+      "id": "kowalski",
+      "name": "Sgt. Frank Kowalski",
+      "role": "LBPD Homicide",
+      "voice": "en-US-SteffanNeural",
+      "rate": "-6%",
+      "pitch": "-6Hz",
+      "color": "#9aa5b1",
+      "bio": "Veteran Long Beach homicide sergeant. Worked the same precinct as Jack before Jack turned in his badge."
+    }
+  },
+  "locations": [
+    {
+      "id": "office",
+      "name": "Harlan's Office",
+      "district": "Pine Avenue",
+      "x": 50,
+      "y": 66,
+      "music": "main_theme",
+      "ambience": "rain",
+      "panel": "loc_office",
+      "unlockedByDefault": true,
+      "summary": "Second-floor walk-up above a Pine Avenue pawnshop. Rain on the blinds, cold coffee on the desk.",
+      "sceneId": "scene_office_hub"
+    },
+    {
+      "id": "derrick",
+      "name": "Signal Hill — Derrick #7",
+      "district": "Lease 19",
+      "x": 68,
+      "y": 24,
+      "music": "tension",
+      "ambience": "rain",
+      "panel": "loc_derrick",
+      "unlockedByDefault": true,
+      "summary": "Where Artie Vance was found dead at 11:15 PM beneath the creaking timber of Lease 19.",
+      "sceneId": "scene_derrick"
+    },
+    {
+      "id": "velvet",
+      "name": "The Velvet Derrick",
+      "district": "Ocean Blvd",
+      "x": 58,
+      "y": 78,
+      "music": "main_theme",
+      "ambience": "club",
+      "panel": "loc_velvet",
+      "unlockedByDefault": true,
+      "summary": "Subterranean jazz club where Ruby St. Clair sings and Artie Vance held an $18,000 mortgage note.",
+      "sceneId": "scene_velvet"
+    },
+    {
+      "id": "anchor",
+      "name": "The Blue Anchor",
+      "district": "The Pike",
+      "x": 34,
+      "y": 80,
+      "music": "investigation",
+      "ambience": "street",
+      "panel": "loc_anchor",
+      "unlockedByDefault": true,
+      "summary": "Salt-stained boardwalk tavern by The Pike roller coaster. Foreman Vic Marlowe's favorite watering hole.",
+      "sceneId": "scene_anchor"
+    },
+    {
+      "id": "bungalow",
+      "name": "Vance Bungalow",
+      "district": "Alamitos Heights",
+      "x": 82,
+      "y": 52,
+      "music": "investigation",
+      "ambience": "rain",
+      "panel": "loc_bungalow",
+      "unlockedByDefault": true,
+      "summary": "Craftsman home with leaded glass and quiet secrets, where Evelyn Vance waited out the storm.",
+      "sceneId": "scene_bungalow"
+    },
+    {
+      "id": "warehouse",
+      "name": "Port Warehouse 4",
+      "district": "Port of Long Beach",
+      "x": 18,
+      "y": 62,
+      "music": "tension",
+      "ambience": "harbor",
+      "panel": "loc_warehouse",
+      "unlockedByDefault": true,
+      "summary": "Corrugated-steel freight shed in the harbor fog, run by broker Eddie Chen.",
+      "sceneId": "scene_warehouse"
+    },
+    {
+      "id": "newsroom",
+      "name": "Press-Dispatch Newsroom",
+      "district": "Downtown",
+      "x": 44,
+      "y": 44,
+      "music": "investigation",
+      "ambience": "street",
+      "panel": "loc_newsroom",
+      "unlockedByDefault": true,
+      "summary": "Clattering typewriters, green banker's lamps, and Clara Delgado's red-lit darkroom.",
+      "sceneId": "scene_newsroom"
+    },
+    {
+      "id": "precinct",
+      "name": "Long Beach Precinct",
+      "district": "Civic Center",
+      "x": 30,
+      "y": 34,
+      "music": "tension",
+      "ambience": "rain",
+      "panel": "loc_precinct",
+      "unlockedByDefault": true,
+      "summary": "Limestone halls, dispatch radios, and Sgt. Frank Kowalski's homicide desk.",
+      "sceneId": "scene_precinct"
+    }
+  ],
+  "clues": {
+    "c_watch": {
+      "id": "c_watch",
+      "title": "Shattered Pocket Watch",
+      "category": "Physical",
+      "location": "Signal Hill — Derrick #7",
+      "summary": "Artie Vance's silver pocket watch was crushed in the struggle, stopping the hands at exactly 10:42 PM.",
+      "tag": "Time of Death"
+    },
+    "c_greasepaint": {
+      "id": "c_greasepaint",
+      "title": "Crimson Collar Smudge",
+      "category": "Physical",
+      "location": "Signal Hill — Derrick #7",
+      "summary": "A smear of crimson stage greasepaint on Artie's white shirt collar. At first glance, it looks like a woman's theatrical makeup.",
+      "tag": "Red Herring?"
+    },
+    "c_tire": {
+      "id": "c_tire",
+      "title": "Notched Tire Track",
+      "category": "Physical",
+      "location": "Signal Hill — Derrick #7",
+      "summary": "A heavy sedan skidded out of the Lease 19 gate in the rain, leaving a distinctive notched right-front tread in the crude-soaked mud.",
+      "tag": "Vehicle"
+    },
+    "c_handkerchief": {
+      "id": "c_handkerchief",
+      "title": "Ruby's Stage Handkerchief",
+      "category": "Physical",
+      "location": "The Velvet Derrick",
+      "summary": "Ruby dabbed Artie's nicked chin at 9:45 PM with her crimson-stained dressing-room handkerchief—explaining the collar smudge.",
+      "tag": "Explains Smudge"
+    },
+    "c_badge_meeting": {
+      "id": "c_badge_meeting",
+      "title": "Artie's 10:15 PM Warning",
+      "category": "Testimony",
+      "location": "The Velvet Derrick",
+      "summary": "Artie left The Velvet Derrick at 10:15 PM carrying a brown subsidence ledger to meet 'a badge who sold out the hill.'",
+      "tag": "Motive"
+    },
+    "c_packard": {
+      "id": "c_packard",
+      "title": "Green Packard at 10:48 PM",
+      "category": "Testimony",
+      "location": "The Blue Anchor",
+      "summary": "Vic Marlowe sneaked back to Lease 19 to shut his oil-skimming valve and saw a dark green Packard sedan speed off Signal Hill at 10:48 PM with its headlights off.",
+      "tag": "Vehicle"
+    },
+    "c_skimming": {
+      "id": "c_skimming",
+      "title": "Vic's Oil-Skimming Valve",
+      "category": "Testimony",
+      "location": "The Blue Anchor",
+      "summary": "Vic Marlowe was skimming forty barrels of crude a week off Derrick #7 and fencing it through Port Warehouse 4.",
+      "tag": "Side Crime"
+    },
+    "c_voucher": {
+      "id": "c_voucher",
+      "title": "Mercer Holdings Voucher",
+      "category": "Document",
+      "location": "Vance Bungalow",
+      "summary": "A Pacific Basin Oil escrow voucher hidden in Artie's desk, paying $500 a month to 'Mercer Holdings — F.K.' to bury slant-drilling complaints.",
+      "tag": "Motive"
+    },
+    "c_tug_alibi": {
+      "id": "c_tug_alibi",
+      "title": "Harbor Master's Tug Log",
+      "category": "Document",
+      "location": "Port Warehouse 4",
+      "summary": "Official Harbor Master log confirms Eddie Chen was supervising Barge 12 at Warehouse 4 from 10:30 to 10:55 PM—an ironclad alibi.",
+      "tag": "Alibi"
+    },
+    "c_eddie_warning": {
+      "id": "c_eddie_warning",
+      "title": "Shakedown in a Green Packard",
+      "category": "Testimony",
+      "location": "Port Warehouse 4",
+      "summary": "Eddie Chen admits he leaked the slant-drill survey to Clara and says a detective in a green Packard shook him down for Mercer Holdings.",
+      "tag": "Suspect Link"
+    },
+    "c_photo": {
+      "id": "c_photo",
+      "title": "Clara's 10:55 PM Darkroom Print",
+      "category": "Physical",
+      "location": "Press-Dispatch Newsroom",
+      "summary": "Clara photographed Artie's body at 10:55 PM before police arrived. Lying beside Artie's hand in the mud is a silver St. Christopher medal on a snapped chain—missing from the official police report.",
+      "tag": "Tampering"
+    },
+    "c_radio_gap": {
+      "id": "c_radio_gap",
+      "title": "Unit 4 Radio Gap (10:38–10:54)",
+      "category": "Document",
+      "location": "Long Beach Precinct",
+      "summary": "Precinct dispatch records show Sgt. Kowalski (Unit 4) failed to answer at 10:38 PM and didn't check in until 10:54 PM—destroying his claim that he was at his desk at 10:42.",
+      "tag": "Broken Alibi"
+    },
+    "c_helen_mercer": {
+      "id": "c_helen_mercer",
+      "title": "Helen Mercer Desk Portrait",
+      "category": "Physical",
+      "location": "Long Beach Precinct",
+      "summary": "A framed photograph on Kowalski's desk reads 'To Frank — Love, Helen Mercer, 1941.' Mercer is his late wife's maiden name—tying 'F.K. / Mercer Holdings' directly to Kowalski.",
+      "tag": "Motive"
+    },
+    "c_alley_packard": {
+      "id": "c_alley_packard",
+      "title": "Kowalski's Muddy Green Packard",
+      "category": "Physical",
+      "location": "Long Beach Precinct",
+      "summary": "Kowalski's unmarked dark green Packard in the precinct alley has fresh Signal Hill crude on the wheel wells and a notched right-front tread matching Lease 19.",
+      "tag": "Vehicle"
+    },
+    "c_broken_chain": {
+      "id": "c_broken_chain",
+      "title": "Kowalski's Snapped Neck Chain",
+      "category": "Physical",
+      "location": "Long Beach Precinct",
+      "summary": "When pressed, Kowalski's collar shifts to reveal a broken silver neck chain—missing its St. Christopher medal.",
+      "tag": "Tampering"
+    }
+  },
+  "deductions": [
+    {
+      "id": "ded_smudge",
+      "title": "The Crimson Red Herring",
+      "core": false,
+      "suspect": "ruby",
+      "requiredClues": [
+        "c_greasepaint",
+        "c_handkerchief"
+      ],
+      "insight": "The crimson greasepaint on Artie's collar came from Ruby's dressing-room handkerchief at 9:45 PM when he nicked his chin. It clears both Evelyn and Ruby of the collar clue."
+    },
+    {
+      "id": "ded_alibi",
+      "title": "The Phantom Alibi",
+      "core": true,
+      "suspect": "kowalski",
+      "requiredClues": [
+        "c_packard",
+        "c_radio_gap",
+        "c_alley_packard"
+      ],
+      "insight": "Kowalski's alibi is a lie. Unit 4 went dark from 10:38 to 10:54 PM, Vic saw a green Packard flee Signal Hill at 10:48, and Kowalski's Packard in the precinct alley carries the exact notched tire track and Lease 19 mud."
+    },
+    {
+      "id": "ded_medal",
+      "title": "The Vanishing Medal",
+      "core": true,
+      "suspect": "kowalski",
+      "requiredClues": [
+        "c_photo",
+        "c_broken_chain"
+      ],
+      "insight": "Clara's 10:55 PM darkroom photo proves a silver St. Christopher medal lay beside Artie's body before the police arrived. Kowalski returned as lead detective, pocketed his own snapped medal, and scrubbed it from the evidence log."
+    },
+    {
+      "id": "ded_motive",
+      "title": "The Mercer Syndicate",
+      "core": true,
+      "suspect": "kowalski",
+      "requiredClues": [
+        "c_voucher",
+        "c_helen_mercer",
+        "c_badge_meeting"
+      ],
+      "insight": "Mercer Holdings ('F.K.') is Frank Kowalski, using his late wife Helen Mercer's maiden name to collect Pacific Basin Oil payoffs. Artie discovered the subsidence ledger and went to Derrick #7 to confront the dirty badge who sold out Signal Hill."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "Chapter I: Rain on Pine Avenue",
+      "sceneId": "scene_intro"
+    },
+    {
+      "id": "ch2",
+      "title": "Chapter II: Lease 19",
+      "sceneId": "scene_derrick"
+    },
+    {
+      "id": "ch3",
+      "title": "Chapter III: The Long Beach Web",
+      "sceneId": "scene_office_hub"
+    },
+    {
+      "id": "ch4",
+      "title": "Chapter IV: The Accusation",
+      "sceneId": "scene_accuse_start"
+    }
+  ],
+  "scenes": {
+    "scene_intro": {
+      "id": "scene_intro",
+      "location": "office",
+      "music": "main_theme",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L001",
+          "speaker": "narrator",
+          "panel": "loc_office",
+          "text": "November 14, 1947. Rain hit Long Beach like a debt collector—cold, steady, and indifferent to who was sleeping."
+        },
+        {
+          "id": "L002",
+          "speaker": "narrator",
+          "panel": "p_intro_phone",
+          "text": "My name is Jack Harlan. Six years ago I wore a Long Beach homicide badge. Now I rent two rooms above a Pine Avenue pawnshop and keep a bottle of rye for the slow nights."
+        },
+        {
+          "id": "L003",
+          "speaker": "narrator",
+          "panel": "p_intro_evelyn_arrive",
+          "text": "Then Evelyn Vance walked through my frosted glass door at one in the morning, smelling of gardenias and wet mink."
+        },
+        {
+          "id": "L004",
+          "speaker": "evelyn",
+          "panel": "p_intro_evelyn_arrive",
+          "text": "Mr. Harlan? My husband Arthur was murdered three hours ago up on Signal Hill. The police are already whispering my name."
+        },
+        {
+          "id": "L005",
+          "speaker": "jack",
+          "panel": "p_intro_phone",
+          "text": "Artie Vance—the wildcatter who owns Lease 19? Sit down, Mrs. Vance. Tell me why the cops are looking at you."
+        },
+        {
+          "id": "L006",
+          "speaker": "evelyn",
+          "panel": "p_intro_evelyn_arrive",
+          "text": "Because we were separated, and because Sergeant Frank Kowalski found crimson stage makeup on Artie's collar. I used to act, Mr. Harlan. Kowalski wants a quick arrest before the morning papers."
+        },
+        {
+          "id": "L007",
+          "speaker": "jack",
+          "panel": "p_intro_phone",
+          "text": "Frank Kowalski was my old squad sergeant. When Frank rushes a murder case, he's either lazy or he's hiding something. I'll take the job—fifty dollars a day plus expenses."
+        },
+        {
+          "id": "L008",
+          "speaker": "evelyn",
+          "panel": "p_intro_evelyn_arrive",
+          "text": "Take two hundred. Start at Derrick Number Seven before the rain washes the hill clean. Please—find out who really killed him."
+        }
+      ],
+      "nextScene": "scene_derrick"
+    },
+    "scene_office_hub": {
+      "id": "scene_office_hub",
+      "location": "office",
+      "music": "main_theme",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L009",
+          "speaker": "narrator",
+          "panel": "loc_office",
+          "text": "Back in the Pine Avenue office. The case notes are spread under the amber lamp. Open the Map to work the leads, check the Deduction Board to connect clues, or head to the Precinct when you're ready to name the killer."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open 1947 Long Beach Map",
+          "action": "open_map"
+        },
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "I'm ready to make my Accusation",
+          "action": "goto",
+          "target": "scene_accuse_start",
+          "style": "accent"
+        }
+      ]
+    },
+    "scene_derrick": {
+      "id": "scene_derrick",
+      "location": "derrick",
+      "music": "tension",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L010",
+          "speaker": "narrator",
+          "panel": "loc_derrick",
+          "text": "Signal Hill groaned in the coastal wind. Timber derricks stood like black ribs against the fog, dripping crude and rainwater onto Lease 19."
+        },
+        {
+          "id": "L011",
+          "speaker": "narrator",
+          "panel": "p_derrick_body",
+          "text": "Under the yellow work lamps at the base of Derrick Number Seven, the chalk outline marked where Artie Vance fell. Beside it lay a heavy brass pipe wrench, wiped clean of prints."
+        },
+        {
+          "id": "L012",
+          "speaker": "narrator",
+          "panel": "p_derrick_watch",
+          "text": "The patrolman let me peek at the evidence tray: Artie's silver pocket watch, face shattered from the fall, stopped dead at 10:42 PM. And on his white collar—a smudge of crimson stage greasepaint.",
+          "grantClues": [
+            "c_watch",
+            "c_greasepaint"
+          ]
+        },
+        {
+          "id": "L013",
+          "speaker": "narrator",
+          "panel": "p_derrick_tire",
+          "text": "Near the iron lease gate, something the uniformed cops walked right past: a deep tire track in the oil-soaked mud. A heavy sedan spun out fast, leaving a jagged notch on the right-front tread.",
+          "grantClues": [
+            "c_tire"
+          ]
+        },
+        {
+          "id": "L014",
+          "speaker": "kowalski",
+          "panel": "p_derrick_kowalski",
+          "text": "Well, well. Jack Harlan. Still sniffing around real police work? Pack it up, Jack. The wife had motive, and we'll have her confession by breakfast."
+        },
+        {
+          "id": "L015",
+          "speaker": "jack",
+          "panel": "p_derrick_kowalski",
+          "text": "Fast work, Frank. You didn't even cast the tire track by the gate. Where were you at 10:42 when Artie's watch stopped?"
+        },
+        {
+          "id": "L016",
+          "speaker": "kowalski",
+          "panel": "p_derrick_kowalski",
+          "text": "Sitting behind my desk at the Civic Center precinct, signing reports until eleven. Check the blotter if you don't believe me. Now get off my hill."
+        },
+        {
+          "id": "L017",
+          "speaker": "narrator",
+          "panel": "loc_derrick",
+          "text": "Kowalski wanted this buried fast. Time to work the city—the Velvet Derrick, The Pike, Alamitos Heights, the Port, the Press-Dispatch, and Frank's own precinct."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Long Beach Map to investigate",
+          "action": "open_map"
+        },
+        {
+          "label": "Inspect Deduction Board",
+          "action": "open_board"
+        }
+      ]
+    },
+    "scene_velvet": {
+      "id": "scene_velvet",
+      "location": "velvet",
+      "music": "main_theme",
+      "ambience": "club",
+      "beats": [
+        {
+          "id": "L018",
+          "speaker": "narrator",
+          "panel": "loc_velvet",
+          "text": "The Velvet Derrick sat half a flight below Ocean Boulevard. Cigarette smoke hung blue in the amber sconces while a muted trumpet sighed from the bandstand."
+        },
+        {
+          "id": "L019",
+          "speaker": "narrator",
+          "panel": "p_velvet_stage",
+          "text": "Ruby St. Clair held the room with a low, velvet contralto. When the set ended, she slid into my corner booth like she already knew what I wanted."
+        },
+        {
+          "id": "L020",
+          "speaker": "ruby",
+          "panel": "p_velvet_talk",
+          "text": "If you're selling life insurance, detective, you're a night too late for Artie Vance. Word travels fast on Ocean Boulevard."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Ask about her mortgage and Artie's visit",
+          "action": "goto",
+          "target": "scene_velvet_ask"
+        },
+        {
+          "label": "Present: Crimson Collar Smudge",
+          "action": "goto",
+          "target": "scene_velvet_present_smudge",
+          "requireClue": "c_greasepaint"
+        },
+        {
+          "label": "Leave for another location",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_velvet_ask": {
+      "id": "scene_velvet_ask",
+      "location": "velvet",
+      "music": "main_theme",
+      "ambience": "club",
+      "beats": [
+        {
+          "id": "L021",
+          "speaker": "jack",
+          "panel": "p_velvet_talk",
+          "text": "Artie held an eighteen-thousand-dollar note on this club, Ruby. Word says he threatened to foreclose unless you handed over your silent-partner ledger."
+        },
+        {
+          "id": "L022",
+          "speaker": "ruby",
+          "panel": "p_velvet_talk",
+          "text": "Artie barked louder than he bit. He was supposed to meet me here at nine-thirty, but he called and cancelled. I never saw him last night."
+        },
+        {
+          "id": "L023",
+          "speaker": "narrator",
+          "panel": "p_velvet_talk",
+          "text": "Her fingers tapped the rim of her glass—just a fraction too quick. If I have physical proof that ties Artie to a performer's makeup, I should put it on the table."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Present: Crimson Collar Smudge",
+          "action": "goto",
+          "target": "scene_velvet_present_smudge",
+          "requireClue": "c_greasepaint"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_velvet_present_smudge": {
+      "id": "scene_velvet_present_smudge",
+      "location": "velvet",
+      "music": "tension",
+      "ambience": "club",
+      "beats": [
+        {
+          "id": "L024",
+          "speaker": "jack",
+          "panel": "p_velvet_pressed",
+          "text": "Funny thing, Ruby. Artie had fresh crimson stage greasepaint on his collar when he died. The exact shade sitting on your dressing-room vanity."
+        },
+        {
+          "id": "L025",
+          "speaker": "ruby",
+          "panel": "p_velvet_pressed",
+          "text": "Damn it... alright. He was here at nine forty-five. He'd nicked his chin shaving in a rush, so I dabbed it with my stage handkerchief. Here—look at the monogram and the stain.",
+          "grantClues": [
+            "c_handkerchief"
+          ]
+        },
+        {
+          "id": "L026",
+          "speaker": "jack",
+          "panel": "p_velvet_pressed",
+          "text": "Why lie about it, Ruby? Who was he rushing off to see?"
+        },
+        {
+          "id": "L027",
+          "speaker": "ruby",
+          "panel": "p_velvet_pressed",
+          "text": "I lied because cops love pinning murder on a jazz singer with a mortgage. Artie left at ten-fifteen clutching a thick brown subsidence ledger. Said he was going up to Derrick Seven to face 'a badge who sold out the hill.'",
+          "grantClues": [
+            "c_badge_meeting"
+          ]
+        },
+        {
+          "id": "L028",
+          "speaker": "narrator",
+          "panel": "p_velvet_talk",
+          "text": "A badge who sold out the hill. And the crimson smudge was just a dressing-room dab at nine forty-five—not a killer's calling card."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Open Long Beach Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_anchor": {
+      "id": "scene_anchor",
+      "location": "anchor",
+      "music": "investigation",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L029",
+          "speaker": "narrator",
+          "panel": "loc_anchor",
+          "text": "Down by The Pike, neon bled across wet boardwalk planks and the Cyclone Racer stood dark in the mist. Inside The Blue Anchor, Lease 19 foreman Vic Marlowe nursed a double rye."
+        },
+        {
+          "id": "L030",
+          "speaker": "vic",
+          "panel": "p_anchor_vic",
+          "text": "Harlan, right? You're wasting shoe leather. I was parked on this stool from nine-thirty till midnight. Ask the barkeep."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Ask about Artie selling Lease 19",
+          "action": "goto",
+          "target": "scene_anchor_motive"
+        },
+        {
+          "label": "Press Vic on his alibi and the notched tire track",
+          "action": "goto",
+          "target": "scene_anchor_press",
+          "requireClue": "c_tire"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_anchor_motive": {
+      "id": "scene_anchor_motive",
+      "location": "anchor",
+      "music": "investigation",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L031",
+          "speaker": "jack",
+          "panel": "p_anchor_vic",
+          "text": "Word on the hill says Artie promised you a ten-percent override on Derrick Seven, then signed an option with Pacific Basin Oil behind your back."
+        },
+        {
+          "id": "L032",
+          "speaker": "vic",
+          "panel": "p_anchor_vic",
+          "text": "Sure I was sore! Twelve years I bled crude for Artie Vance. Doesn't mean I cracked his skull with a pipe wrench. Besides, I never left The Pike."
+        },
+        {
+          "id": "L033",
+          "speaker": "narrator",
+          "panel": "p_anchor_vic",
+          "text": "The barkeep was busy mopping the far end, and Vic's boots still had fresh Signal Hill clay crusted in the heels. He left this bar."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Press Vic on the wet clay and the Lease 19 tire track",
+          "action": "goto",
+          "target": "scene_anchor_press",
+          "requireClue": "c_tire"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_anchor_press": {
+      "id": "scene_anchor_press",
+      "location": "anchor",
+      "music": "tension",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L034",
+          "speaker": "jack",
+          "panel": "p_anchor_pressed",
+          "text": "Don't sell me boardwalk fairy tales, Vic. You've got Signal Hill crude on your boot heels. Were you up at Lease 19 at 10:42?"
+        },
+        {
+          "id": "L035",
+          "speaker": "vic",
+          "panel": "p_anchor_pressed",
+          "text": "Keep your voice down! Alright—I slipped out at ten-twenty to shut a bypass valve on Derrick Seven before the midnight gauger came through. I've been skimming forty barrels a week and running it through Port Warehouse Four.",
+          "grantClues": [
+            "c_skimming"
+          ]
+        },
+        {
+          "id": "L036",
+          "speaker": "jack",
+          "panel": "p_anchor_pressed",
+          "text": "So you walked right into Artie at the derrick?"
+        },
+        {
+          "id": "L037",
+          "speaker": "vic",
+          "panel": "p_anchor_packard_flash",
+          "text": "No! I never even got through the gate. At ten forty-eight, a dark green Packard sedan tore out of Lease 19 with its headlights killed, skidding through the mud and nearly clipping my fender. I panicked and drove straight back here.",
+          "grantClues": [
+            "c_packard"
+          ]
+        },
+        {
+          "id": "L038",
+          "speaker": "narrator",
+          "panel": "p_anchor_packard_flash",
+          "text": "Ten forty-eight—six minutes after Artie's pocket watch shattered. A dark green Packard tearing off Signal Hill in the dark."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Open Long Beach Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_bungalow": {
+      "id": "scene_bungalow",
+      "location": "bungalow",
+      "music": "investigation",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L039",
+          "speaker": "narrator",
+          "panel": "loc_bungalow",
+          "text": "The Vance bungalow in Alamitos Heights smelled of cedar smoke and old money. Rain lashed the leaded glass while Evelyn paced beside the mahogany hearth."
+        },
+        {
+          "id": "L040",
+          "speaker": "evelyn",
+          "panel": "p_bungalow_evelyn",
+          "text": "Tell me you found something, Jack. Kowalski sent a patrol car to sit across the street. I never left this house after nine o'clock."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Press Evelyn on her alibi and Artie's papers",
+          "action": "goto",
+          "target": "scene_bungalow_press"
+        },
+        {
+          "label": "Tell her Ruby explained the crimson smudge",
+          "action": "goto",
+          "target": "scene_bungalow_smudge",
+          "requireClue": "c_handkerchief"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_bungalow_smudge": {
+      "id": "scene_bungalow_smudge",
+      "location": "bungalow",
+      "music": "investigation",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L041",
+          "speaker": "jack",
+          "panel": "p_bungalow_evelyn",
+          "text": "You can breathe easier about the collar smudge, Evelyn. Ruby St. Clair dabbed Artie's chin at nine forty-five with her stage handkerchief."
+        },
+        {
+          "id": "L042",
+          "speaker": "evelyn",
+          "panel": "p_bungalow_evelyn",
+          "text": "Thank heavens. Now maybe Kowalski will stop staring at my lipstick. Wait—before you go, you should see what Artie locked in his study drawer."
+        }
+      ],
+      "nextScene": "scene_bungalow_press"
+    },
+    "scene_bungalow_press": {
+      "id": "scene_bungalow_press",
+      "location": "bungalow",
+      "music": "tension",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L043",
+          "speaker": "jack",
+          "panel": "p_bungalow_pressed",
+          "text": "Your coat in the foyer is still damp at the hem, Evelyn. Don't pay me to clear you and then lie to my face."
+        },
+        {
+          "id": "L044",
+          "speaker": "evelyn",
+          "panel": "p_bungalow_pressed",
+          "text": "Fine. I slipped out at ten-fifteen to meet a private jeweler on Fourth Street and buy back my late sister's emerald brooch before Artie noticed I'd pawned it. I wasn't near Signal Hill."
+        },
+        {
+          "id": "L045",
+          "speaker": "evelyn",
+          "panel": "p_bungalow_voucher",
+          "text": "But look what Artie pulled from the Lease 19 escrow file two days ago. He was furious—said Pacific Basin Oil was paying someone inside the city to bury illegal slant-drilling complaints.",
+          "grantClues": [
+            "c_voucher"
+          ]
+        },
+        {
+          "id": "L046",
+          "speaker": "narrator",
+          "panel": "p_bungalow_voucher",
+          "text": "A yellowed Pacific Basin escrow voucher: five hundred dollars a month, wired to 'Mercer Holdings' and initialed in heavy blue ink—F. K."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Open Long Beach Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_warehouse": {
+      "id": "scene_warehouse",
+      "location": "warehouse",
+      "music": "tension",
+      "ambience": "harbor",
+      "beats": [
+        {
+          "id": "L047",
+          "speaker": "narrator",
+          "panel": "loc_warehouse",
+          "text": "Down at the Port of Long Beach, a foghorn moaned across the channel. Inside Port Warehouse Four, oil drums sat stacked beneath hanging teal lamps."
+        },
+        {
+          "id": "L048",
+          "speaker": "eddie",
+          "panel": "p_warehouse_eddie",
+          "text": "Mr. Harlan. I wondered how long it would take for Artie Vance's shadows to reach the docks. I closed this warehouse at eight o'clock sharp."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Ask about the harbor logs and Artie's threat",
+          "action": "goto",
+          "target": "scene_warehouse_log"
+        },
+        {
+          "label": "Confront Eddie with Vic's oil-skimming confession",
+          "action": "goto",
+          "target": "scene_warehouse_press",
+          "requireClue": "c_skimming"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_warehouse_log": {
+      "id": "scene_warehouse_log",
+      "location": "warehouse",
+      "music": "investigation",
+      "ambience": "harbor",
+      "beats": [
+        {
+          "id": "L049",
+          "speaker": "jack",
+          "panel": "p_warehouse_log",
+          "text": "Don't tell me you locked up at eight, Eddie. The dock still smells of fresh bunker oil and your winch cable is warm."
+        },
+        {
+          "id": "L050",
+          "speaker": "eddie",
+          "panel": "p_warehouse_log",
+          "text": "Sharp eyes. Very well—check the Harbor Master's tug log. I supervised Barge Twelve from ten-thirty to ten fifty-five with three union stevedores standing beside me. I could not have been on Signal Hill at ten forty-two.",
+          "grantClues": [
+            "c_tug_alibi"
+          ]
+        },
+        {
+          "id": "L051",
+          "speaker": "narrator",
+          "panel": "p_warehouse_log",
+          "text": "The Harbor Master's countersignature was genuine. Eddie Chen had an ironclad alibi for the murder—which meant he was hiding a different sin."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Confront Eddie about Vic's skimmed crude",
+          "action": "goto",
+          "target": "scene_warehouse_press",
+          "requireClue": "c_skimming"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_warehouse_press": {
+      "id": "scene_warehouse_press",
+      "location": "warehouse",
+      "music": "tension",
+      "ambience": "harbor",
+      "beats": [
+        {
+          "id": "L052",
+          "speaker": "jack",
+          "panel": "p_warehouse_pressed",
+          "text": "Vic Marlowe already sang, Eddie. You were fencing forty barrels a week of his skimmed crude. Did you try to stop Artie before he audited your bills of lading?"
+        },
+        {
+          "id": "L053",
+          "speaker": "eddie",
+          "panel": "p_warehouse_pressed",
+          "text": "I fought Artie with ink, not a pipe wrench. I slipped Pacific Basin's slant-drilling survey to Clara Delgado at the Press-Dispatch so the county would freeze the hill."
+        },
+        {
+          "id": "L054",
+          "speaker": "eddie",
+          "panel": "p_warehouse_pressed",
+          "text": "Watch your back, Harlan. Last Tuesday a big homicide detective in a dark green Packard came down here shaking me down on behalf of Mercer Holdings. That's the shark you're hunting.",
+          "grantClues": [
+            "c_eddie_warning"
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Open Long Beach Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_newsroom": {
+      "id": "scene_newsroom",
+      "location": "newsroom",
+      "music": "investigation",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L055",
+          "speaker": "narrator",
+          "panel": "loc_newsroom",
+          "text": "The Press-Dispatch city room rattled with late-edition Underwoods and stale coffee. Clara Delgado sat under a green banker's lamp, a Leica camera slung over her tweed blazer."
+        },
+        {
+          "id": "L056",
+          "speaker": "clara",
+          "panel": "p_newsroom_clara",
+          "text": "Jack Harlan. Let me guess—Evelyn Vance hired you to keep her out of the morning headline. Too bad I only heard about the brass wrench when the precinct wire clicked at eleven-thirty."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Press Clara: the wire never mentioned a brass wrench!",
+          "action": "goto",
+          "target": "scene_newsroom_press"
+        },
+        {
+          "label": "Ask about Eddie Chen's slant-drill survey",
+          "action": "goto",
+          "target": "scene_newsroom_survey",
+          "requireClue": "c_eddie_warning"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_newsroom_survey": {
+      "id": "scene_newsroom_survey",
+      "location": "newsroom",
+      "music": "investigation",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L057",
+          "speaker": "jack",
+          "panel": "p_newsroom_clara",
+          "text": "Eddie Chen told me he handed you the slant-drilling survey, Clara. Pacific Basin is draining Lease 19 and sinking the harbor floor."
+        },
+        {
+          "id": "L058",
+          "speaker": "clara",
+          "panel": "p_newsroom_clara",
+          "text": "And Artie was supposed to hand me the payoff stubs this morning to blow the roof off City Hall. Instead, somebody shut him up permanently."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Press Clara: how did you know about the brass wrench?",
+          "action": "goto",
+          "target": "scene_newsroom_press"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_newsroom_press": {
+      "id": "scene_newsroom_press",
+      "location": "newsroom",
+      "music": "tension",
+      "ambience": "street",
+      "beats": [
+        {
+          "id": "L059",
+          "speaker": "jack",
+          "panel": "p_newsroom_pressed",
+          "text": "Hold it, Clara. I saw the eleven-thirty precinct wire. It only said 'blunt force trauma.' Nobody mentioned a brass pipe wrench—unless you stood over Artie's body yourself."
+        },
+        {
+          "id": "L060",
+          "speaker": "clara",
+          "panel": "p_newsroom_pressed",
+          "text": "Alright, flatfoot—you caught me. Come into the darkroom and close the door. What I'm about to show you could get us both killed."
+        },
+        {
+          "id": "L061",
+          "speaker": "clara",
+          "panel": "p_newsroom_darkroom",
+          "text": "I sneaked onto Lease 19 at ten fifty-five to photograph Derrick Seven's illegal pressure gauge. I found Artie already dead in the mud. I popped one flash frame and ran when I heard sirens."
+        },
+        {
+          "id": "L062",
+          "speaker": "narrator",
+          "panel": "p_newsroom_photo",
+          "text": "Under the red safelight, the glossy print told a story Kowalski's report left out. Right beside Artie's outstretched fingers lay a silver St. Christopher medal on a snapped chain—completely gone by the time the official inventory was filed.",
+          "grantClues": [
+            "c_photo"
+          ]
+        },
+        {
+          "id": "L063",
+          "speaker": "clara",
+          "panel": "p_newsroom_darkroom",
+          "text": "Whoever worked that crime scene at eleven-fifteen pocketed their own lost medal, Jack. And we both know who led the crime scene."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Open Long Beach Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_precinct": {
+      "id": "scene_precinct",
+      "location": "precinct",
+      "music": "tension",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L064",
+          "speaker": "narrator",
+          "panel": "loc_precinct",
+          "text": "The Long Beach Police Precinct hadn't changed since I turned in my shield—wet wool, floor wax, and fluorescent tubes humming like hornets."
+        },
+        {
+          "id": "L065",
+          "speaker": "kowalski",
+          "panel": "p_precinct_kowalski",
+          "text": "Back in the old house, Harlan? Unless you're turning in Evelyn Vance, you're blocking my doorway."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Check the Radio Dispatch Log & Desk",
+          "action": "goto",
+          "target": "scene_precinct_desk"
+        },
+        {
+          "label": "Inspect the Precinct Alley (Green Packard)",
+          "action": "goto",
+          "target": "scene_precinct_alley"
+        },
+        {
+          "label": "Press Kowalski with Clara's Darkroom Photo",
+          "action": "goto",
+          "target": "scene_precinct_chain",
+          "requireClue": "c_photo"
+        },
+        {
+          "label": "Ready to make your formal Accusation",
+          "action": "goto",
+          "target": "scene_accuse_start",
+          "style": "accent"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_precinct_desk": {
+      "id": "scene_precinct_desk",
+      "location": "precinct",
+      "music": "tension",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L066",
+          "speaker": "narrator",
+          "panel": "p_precinct_radio",
+          "text": "While Kowalski stepped out for coffee, I flipped open the radio dispatcher's carbon log. Right there in black ink: '10:38 PM — Unit 4 (Kowalski) — No Response. Checked in 10:54 PM.' His handwritten 10:45 desk sign-in was a phony.",
+          "grantClues": [
+            "c_radio_gap"
+          ]
+        },
+        {
+          "id": "L067",
+          "speaker": "narrator",
+          "panel": "p_precinct_desk",
+          "text": "Then my eye caught the silver-framed portrait on the corner of his blotter. A smiling woman in a 1941 hat, inscribed along the bottom: 'To Frank — Always, Helen Mercer.'",
+          "grantClues": [
+            "c_helen_mercer"
+          ]
+        },
+        {
+          "id": "L068",
+          "speaker": "narrator",
+          "panel": "p_precinct_desk",
+          "text": "Helen Mercer. Frank Kowalski's late wife. 'Mercer Holdings — F. K.' wasn't some faceless oil syndicate. It was Frank."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Slip out to the Precinct Alley",
+          "action": "goto",
+          "target": "scene_precinct_alley"
+        },
+        {
+          "label": "Press Kowalski with Clara's Photo",
+          "action": "goto",
+          "target": "scene_precinct_chain",
+          "requireClue": "c_photo"
+        },
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_precinct_alley": {
+      "id": "scene_precinct_alley",
+      "location": "precinct",
+      "music": "tension",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L069",
+          "speaker": "narrator",
+          "panel": "p_precinct_alley",
+          "text": "Behind the precinct garage sat Kowalski's unmarked dark green Packard sedan. Its hood was still faintly warm under the rain."
+        },
+        {
+          "id": "L070",
+          "speaker": "narrator",
+          "panel": "p_precinct_alley",
+          "text": "I clicked on my pocket flash and knelt by the right-front wheel. Thick Signal Hill clay, streaks of Lease 19 crude, and a jagged notch cut right out of the rubber tread.",
+          "grantClues": [
+            "c_alley_packard"
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "label": "Return inside & check Desk/Dispatch",
+          "action": "goto",
+          "target": "scene_precinct_desk"
+        },
+        {
+          "label": "Press Kowalski with Clara's Photo",
+          "action": "goto",
+          "target": "scene_precinct_chain",
+          "requireClue": "c_photo"
+        },
+        {
+          "label": "Open Deduction Board",
+          "action": "open_board"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_precinct_chain": {
+      "id": "scene_precinct_chain",
+      "location": "precinct",
+      "music": "reveal",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L071",
+          "speaker": "jack",
+          "panel": "p_precinct_chain",
+          "text": "Funny thing about your crime-scene inventory from Derrick Seven, Frank. Someone snapped a flash photo at ten fifty-five—and a silver St. Christopher medal was lying right beside Artie's hand."
+        },
+        {
+          "id": "L072",
+          "speaker": "kowalski",
+          "panel": "p_precinct_chain",
+          "text": "Careful, Jack. You're waving around stolen press photos and accusing a homicide sergeant without a shred of—"
+        },
+        {
+          "id": "L073",
+          "speaker": "narrator",
+          "panel": "p_precinct_chain",
+          "text": "He reached up instinctively to clutch his throat. His overcoat collar parted just enough to show a snapped silver neck chain—empty, missing its medal.",
+          "grantClues": [
+            "c_broken_chain"
+          ]
+        },
+        {
+          "id": "L074",
+          "speaker": "jack",
+          "panel": "p_precinct_chain",
+          "text": "Looks like your luck ran out right around ten forty-two, Frank."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Open Deduction Board to lock in your proof",
+          "action": "open_board"
+        },
+        {
+          "label": "Make your formal Accusation now",
+          "action": "goto",
+          "target": "scene_accuse_start",
+          "style": "accent"
+        },
+        {
+          "label": "Back to Map",
+          "action": "open_map"
+        }
+      ]
+    },
+    "scene_accuse_start": {
+      "id": "scene_accuse_start",
+      "location": "precinct",
+      "music": "reveal",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L075",
+          "speaker": "narrator",
+          "panel": "p_accuse_gather",
+          "text": "Dawn was still an hour away when the Captain cleared the precinct briefing room. Every player in the Signal Hill affair stood beneath the rain-streaked glass, waiting for one name."
+        },
+        {
+          "id": "L076",
+          "speaker": "jack",
+          "panel": "p_accuse_gather",
+          "text": "Artie Vance didn't die over a lover's quarrel or a barroom grudge. Let's lay the cards on the table and name the killer."
+        }
+      ],
+      "choices": [
+        {
+          "label": "Accuse Sgt. Frank Kowalski",
+          "action": "accuse",
+          "suspect": "kowalski",
+          "style": "accent"
+        },
+        {
+          "label": "Accuse Vic Marlowe (Lease 19 Foreman)",
+          "action": "accuse",
+          "suspect": "vic"
+        },
+        {
+          "label": "Accuse Evelyn Vance (Estranged Wife)",
+          "action": "accuse",
+          "suspect": "evelyn"
+        },
+        {
+          "label": "Accuse Ruby St. Clair (Velvet Derrick)",
+          "action": "accuse",
+          "suspect": "ruby"
+        },
+        {
+          "label": "Accuse Clara Delgado (Press-Dispatch)",
+          "action": "accuse",
+          "suspect": "clara"
+        },
+        {
+          "label": "Accuse Eddie Chen (Port Warehouse 4)",
+          "action": "accuse",
+          "suspect": "eddie"
+        },
+        {
+          "label": "Wait — review Deduction Board first",
+          "action": "open_board"
+        }
+      ]
+    },
+    "ending_kowalski_choice": {
+      "id": "ending_kowalski_choice",
+      "location": "derrick",
+      "music": "reveal",
+      "ambience": "rain",
+      "beats": [
+        {
+          "id": "L077",
+          "speaker": "jack",
+          "panel": "p_accuse_gather",
+          "text": "It was you, Frank. Unit Four went dark at 10:38, Vic saw your green Packard tear off Lease 19 at 10:48, your notched tire matches the mud, and Mercer Holdings is registered under your late wife's maiden name."
+        },
+        {
+          "id": "L078",
+          "speaker": "jack",
+          "panel": "p_end_true_standoff",
+          "text": "Artie caught you taking Pacific Basin payoffs to bury their slant-drilling subsidence. When he fought back at Derrick Seven, your St. Christopher medal snapped off—and Clara's darkroom photo caught it before you could pocket it."
+        },
+        {
+          "id": "L079",
+          "speaker": "narrator",
+          "panel": "p_end_true_standoff",
+          "text": "Kowalski bolted out the side door into the rain and made it back to Lease 19 before I cornered him under Derrick Seven. His service revolver shook in the amber work light."
+        },
+        {
+          "id": "L080",
+          "speaker": "kowalski",
+          "panel": "p_end_bought_envelope",
+          "text": "Wait, Jack! Listen to me—we wore the same badge! Ten thousand dollars in Mercer Holdings cash is sitting in my glovebox. Burn Clara's negative, walk away, and you'll never scrape rent on Pine Avenue again. What do you say?"
+        }
+      ],
+      "choices": [
+        {
+          "label": "Refuse — Put him in cuffs (The True Verdict)",
+          "action": "goto",
+          "target": "ending_true_verdict",
+          "style": "accent"
+        },
+        {
+          "label": "Take the $10,000 envelope (Bought Silence)",
+          "action": "goto",
+          "target": "ending_bought_silence"
+        }
+      ]
+    },
+    "ending_true_verdict": {
+      "id": "ending_true_verdict",
+      "location": "derrick",
+      "music": "main_theme",
+      "ambience": "rain",
+      "endingId": "true_verdict",
+      "endingTitle": "Ending I: The True Verdict",
+      "endingSubtitle": "Full Truth Revealed — Justice on Signal Hill",
+      "beats": [
+        {
+          "id": "L081",
+          "speaker": "jack",
+          "panel": "p_end_true_standoff",
+          "text": "Keep your dirty money, Frank. You traded a silver shield for Pacific Basin crude, and you killed a wildcatter to keep the hill quiet. Drop the iron."
+        },
+        {
+          "id": "L082",
+          "speaker": "narrator",
+          "panel": "p_end_true_arrest",
+          "text": "Sirens climbed Signal Hill through the grey dawn. Kowalski let the revolver slip into the oil-soaked mud just as Clara Delgado's Leica flash lit up the cuffs on his wrists."
+        },
+        {
+          "id": "L083",
+          "speaker": "narrator",
+          "panel": "p_end_true_arrest",
+          "text": "Evelyn Vance kept her name clean and her Alamitos Heights bungalow. Ruby's Velvet Derrick played till sunrise. Vic and Eddie faced the harbor magistrate for their skimmed crude, and Clara's front-page exposé shut down Pacific Basin's slant wells for good."
+        },
+        {
+          "id": "L084",
+          "speaker": "narrator",
+          "panel": "loc_office",
+          "text": "Me? I drove back down to Pine Avenue with wet shoes, two hundred honest dollars, and the first quiet conscience Long Beach had seen in years."
+        }
+      ]
+    },
+    "ending_bought_silence": {
+      "id": "ending_bought_silence",
+      "location": "office",
+      "music": "tension",
+      "ambience": "rain",
+      "endingId": "bought_silence",
+      "endingTitle": "Ending II: Bought Silence",
+      "endingSubtitle": "Noir Twist — Rich in Cash, Bankrupt in Soul",
+      "beats": [
+        {
+          "id": "L085",
+          "speaker": "jack",
+          "panel": "p_end_bought_envelope",
+          "text": "Put the gun down, Frank. Slide the envelope across the fender. The negative stays in the darkroom tray."
+        },
+        {
+          "id": "L086",
+          "speaker": "narrator",
+          "panel": "p_end_bought_envelope",
+          "text": "Ten thousand dollars in crisp fifties feels heavier than a brass pipe wrench when it hits your coat pocket. Kowalski pinned the killing on a drifting roughneck, and Pacific Basin swallowed Lease 19 by Friday."
+        },
+        {
+          "id": "L087",
+          "speaker": "narrator",
+          "panel": "p_end_bought_walk",
+          "text": "I walked down foggy Pine Avenue at dawn with enough money to buy a new suit and a ticket out of Long Beach. Funny thing about oil money—no matter how hot the shower, you never quite wash the crude off your hands."
+        }
+      ]
+    },
+    "ending_partial_truth": {
+      "id": "ending_partial_truth",
+      "location": "precinct",
+      "music": "tension",
+      "ambience": "rain",
+      "endingId": "partial_truth",
+      "endingTitle": "Ending III: Half-Light",
+      "endingSubtitle": "Partial Truth — The Real Killer Walks Free",
+      "beats": [
+        {
+          "id": "L088",
+          "speaker": "narrator",
+          "panel": "p_end_partial_walk",
+          "text": "I had pieces of the puzzle, not the whole ironclad chain. Without all three core deductions locked on the board—the broken alibi, the vanishing medal, and the Mercer Holdings motive—the District Attorney blinked."
+        },
+        {
+          "id": "L089",
+          "speaker": "narrator",
+          "panel": "p_end_partial_walk",
+          "text": "By noon, the murder charge collapsed on technicalities. Vic Marlowe took a quiet plea for skimming crude, and Sgt. Frank Kowalski strolled down the courthouse steps smiling into the coastal rain."
+        },
+        {
+          "id": "L090",
+          "speaker": "narrator",
+          "panel": "p_end_wrong_cold",
+          "text": "Sometimes in Long Beach, half the truth is worse than none at all. Try again—connect every piece on the Deduction Board before you call the Captain."
+        }
+      ]
+    },
+    "ending_wrong_collar": {
+      "id": "ending_wrong_collar",
+      "location": "office",
+      "music": "tension",
+      "ambience": "rain",
+      "endingId": "wrong_collar",
+      "endingTitle": "Ending IV: The Wrong Collar",
+      "endingSubtitle": "False Accusation — Case Closed in the Dark",
+      "beats": [
+        {
+          "id": "L091",
+          "speaker": "narrator",
+          "panel": "p_accuse_gather",
+          "text": "The moment I spoke the wrong name, the room went cold. Their alibi held up under the Captain's questions, and the evidence I'd overlooked sat quietly in the shadows."
+        },
+        {
+          "id": "L092",
+          "speaker": "narrator",
+          "panel": "p_end_wrong_cold",
+          "text": "Two days later, the Signal Hill murder file was stamped 'UNSOLVED' and locked in a basement cabinet. Pacific Basin Oil bought Lease 19 for pennies on the dollar, and the real killer kept wearing a badge."
+        },
+        {
+          "id": "L093",
+          "speaker": "narrator",
+          "panel": "p_end_wrong_cold",
+          "text": "The rain kept falling on Pine Avenue. Reopen the case, check every location, and follow the green Packard and the Mercer voucher to the truth."
+        }
+      ]
+    }
+  }
+}
