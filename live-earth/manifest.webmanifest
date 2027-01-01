@@ -1,0 +1,25 @@
+{
+  "name": "Live Earth — Real-Time 3D Globe",
+  "short_name": "Live Earth",
+  "description": "Photorealistic real-time 3D Earth with live ISS & satellites, earthquakes, weather radar, wildfires, and ships.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

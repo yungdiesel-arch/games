@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Live Earth" />
+  <title>Live Earth — Real-Time 3D Planetary Observatory</title>
+  <meta name="description" content="Photorealistic real-time 3D Earth showing live satellites & ISS orbit, global earthquakes, animated weather radar, active wildfires & volcanoes, and live ships." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yungdiesel-arch.github.io/games/live-earth/" />
+  <meta property="og:title" content="Live Earth — Real-Time 3D Planetary Observatory" />
+  <meta property="og:description" content="Watch Earth live from space: real-time day/night terminator, ISS & thousands of satellites, USGS earthquakes, RainViewer weather radar, NASA wildfires & live AIS ships." />
+  <meta property="og:image" content="https://yungdiesel-arch.github.io/games/live-earth/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Live Earth — Real-Time 3D Planetary Observatory" />
+  <meta name="twitter:description" content="Real-time 3D Earth with live ISS & satellites, earthquakes, weather radar, wildfires and ships." />
+  <meta name="twitter:image" content="https://yungdiesel-arch.github.io/games/live-earth/og-preview.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-BoYumpCf.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BxTougcX.css">
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Top Telemetry Bar -->
+  <header class="hud-top">
+    <div class="brand-pill glass">
+      <span class="live-dot"></span>
+      <div class="brand-text">
+        <span class="brand-title">LIVE EARTH</span>
+        <span class="brand-sub" id="clock-readout">UTC --:--:-- · PT --:--</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn glass" id="btn-cinematic" title="Cinematic Auto-Tour" aria-label="Cinematic Auto-Tour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span class="btn-label">Tour</span>
+      </button>
+      <button class="icon-btn glass" id="btn-share" title="Share Live Earth" aria-label="Share">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Quick Camera Chips (top-right / below header) -->
+  <div class="quick-chips">
+    <button class="chip glass" id="chip-iss">🛰️ Follow ISS</button>
+    <button class="chip glass" id="chip-home">📍 Cypress</button>
+    <button class="chip glass" id="chip-quake">🌋 Top Quake</button>
+    <button class="chip glass" id="chip-ships">🚢 Baltic Ships</button>
+  </div>
+
+  <!-- Cinematic Caption Banner -->
+  <div class="cinematic-banner glass hidden" id="cinematic-banner">
+    <span class="cinematic-tag">CINEMATIC TOUR</span>
+    <span class="cinematic-title" id="cinematic-title">Orbital Overview</span>
+    <span class="cinematic-sub" id="cinematic-sub">Live solar terminator &amp; global orbital shells</span>
+  </div>
+
+  <!-- Weather Radar Floating Scrubber (shown when radar is active & drawer closed) -->
+  <div class="radar-pill glass hidden" id="radar-pill">
+    <button class="radar-play-btn" id="radar-play-btn" aria-label="Toggle radar playback">⏸</button>
+    <span class="radar-label">RADAR</span>
+    <span class="radar-time" id="radar-time">--:--</span>
+  </div>
+
+  <!-- Toast / Alert Stack -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <!-- Inspector Card (when an object is tapped) -->
+  <section class="inspector glass hidden" id="inspector">
+    <div class="inspector-head">
+      <div>
+        <span class="inspector-badge" id="insp-badge">SATELLITE</span>
+        <h2 class="inspector-title" id="insp-title">ISS (ZARYA)</h2>
+      </div>
+      <button class="close-btn" id="insp-close" aria-label="Close">✕</button>
+    </div>
+    <div class="inspector-grid" id="insp-grid"></div>
+    <div class="inspector-extra hidden" id="insp-extra"></div>
+    <div class="inspector-actions" id="insp-actions"></div>
+  </section>
+
+  <!-- Bottom Compact Earth Stats & Drawer Trigger -->
+  <footer class="hud-bottom">
+    <div class="stats-bar glass" id="stats-bar">
+      <div class="stat-item" data-focus="satellites">
+        <span class="stat-val" id="stat-sats">--</span>
+        <span class="stat-lbl">SATS</span>
+      </div>
+      <div class="stat-div"></div>
+      <div class="stat-item" data-focus="quakes">
+        <span class="stat-val" id="stat-quakes">--</span>
+        <span class="stat-lbl">QUAKES</span>
+      </div>
+      <div class="stat-div"></div>
+      <div class="stat-item" data-focus="ships">
+        <span class="stat-val" id="stat-ships">--</span>
+        <span class="stat-lbl">SHIPS</span>
+      </div>
+      <div class="stat-div"></div>
+      <div class="stat-item" data-focus="events">
+        <span class="stat-val" id="stat-events">--</span>
+        <span class="stat-lbl">FIRES/VOLC</span>
+      </div>
+      <button class="drawer-open-btn" id="btn-layers" aria-label="Open Layers and Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        <span>Layers</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Slide-Up Layers & Search Drawer -->
+  <aside class="drawer-backdrop hidden" id="drawer-backdrop"></aside>
+  <aside class="drawer glass hidden" id="drawer">
+    <div class="drawer-handle"></div>
+    <div class="drawer-header">
+      <h3>LAYERS &amp; TELEMETRY</h3>
+      <button class="close-btn" id="drawer-close" aria-label="Close drawer">✕</button>
+    </div>
+
+    <!-- Search -->
+    <div class="search-box">
+      <input type="search" id="search-input" placeholder="Search satellite, quake, volcano, MMSI…" autocomplete="off" />
+      <div class="search-results hidden" id="search-results"></div>
+    </div>
+
+    <!-- Quick Navigation -->
+    <div class="drawer-section">
+      <div class="section-title">NAVIGATION</div>
+      <div class="nav-grid">
+        <button class="nav-btn" id="nav-cypress">📍 Fly to Cypress, CA</button>
+        <button class="nav-btn" id="nav-geo">🧭 Use My GPS</button>
+        <button class="nav-btn" id="nav-iss">🛰️ Follow ISS</button>
+        <button class="nav-btn" id="nav-reset">🌍 Full Earth</button>
+      </div>
+    </div>
+
+    <!-- Live Data Layers -->
+    <div class="drawer-section">
+      <div class="section-title">LIVE DATA LAYERS</div>
+      <div class="layer-list">
+        <!-- Satellites -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-cyan"></span>
+              <div>
+                <div class="layer-name">Satellites &amp; ISS <span class="layer-count" id="cnt-sats">--</span></div>
+                <div class="layer-meta" id="meta-sats">CelesTrak GP/TLE · Loading…</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-sats" checked />
+          </div>
+          <div class="sub-chips" id="sat-group-chips">
+            <button class="sub-chip active" data-group="stations">ISS/Stations</button>
+            <button class="sub-chip active" data-group="starlink">Starlink</button>
+            <button class="sub-chip active" data-group="gps">GPS</button>
+            <button class="sub-chip active" data-group="weather">Weather</button>
+          </div>
+        </div>
+
+        <!-- Earthquakes -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-red"></span>
+              <div>
+                <div class="layer-name">Earthquakes <span class="layer-count" id="cnt-quakes">--</span></div>
+                <div class="layer-meta" id="meta-quakes">USGS Real-Time · Loading…</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-quakes" checked />
+          </div>
+          <div class="sub-chips" id="quake-window-chips">
+            <button class="sub-chip active" data-win="day">Past 24h (All)</button>
+            <button class="sub-chip" data-win="week">Past 7d (M2.5+)</button>
+          </div>
+        </div>
+
+        <!-- Weather Radar -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-blue"></span>
+              <div>
+                <div class="layer-name">Weather Radar <span class="layer-count" id="cnt-radar">--</span></div>
+                <div class="layer-meta" id="meta-radar">RainViewer Global · Loading…</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-radar" checked />
+          </div>
+        </div>
+
+        <!-- Wildfires & Volcanoes -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-orange"></span>
+              <div>
+                <div class="layer-name">Wildfires &amp; Volcanoes <span class="layer-count" id="cnt-events">--</span></div>
+                <div class="layer-meta" id="meta-events">NASA EONET v3 · Loading…</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-events" checked />
+          </div>
+        </div>
+
+        <!-- Ships -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-teal"></span>
+              <div>
+                <div class="layer-name">Live Ships (Nordic AIS) <span class="layer-count" id="cnt-ships">--</span></div>
+                <div class="layer-meta" id="meta-ships">Digitraffic Finland · Loading…</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-ships" checked />
+          </div>
+        </div>
+
+        <!-- Flights (honest unavailable state) -->
+        <div class="layer-card layer-unavailable">
+          <div class="layer-row">
+            <div class="layer-info">
+              <span class="dot dot-muted"></span>
+              <div>
+                <div class="layer-name">Live Flights <span class="badge-unavail">CORS BLOCKED</span></div>
+                <div class="layer-meta">OpenSky / adsb.lol / adsb.fi block browser CORS; airplanes.live requires an API key.</div>
+              </div>
+            </div>
+            <input type="checkbox" class="toggle" id="tog-flights" disabled />
+          </div>
+        </div>
+
+        <!-- Clouds -->
+        <div class="layer-card">
+          <div class="layer-row">
+            <label class="layer-info">
+              <span class="dot dot-white"></span>
+              <div>
+                <div class="layer-name">Atmospheric Clouds</div>
+                <div class="layer-meta">NASA Blue Marble cloud deck · Drifting</div>
+              </div>
+            </label>
+            <input type="checkbox" class="toggle" id="tog-clouds" checked />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Astronomy Readout -->
+    <div class="drawer-section">
+      <div class="section-title">SOLAR &amp; LUNAR EPHEMERIS</div>
+      <div class="astro-grid" id="astro-grid">
+        <div class="astro-cell"><span>Subsolar</span><strong id="astro-sun">--</strong></div>
+        <div class="astro-cell"><span>Sublunar</span><strong id="astro-moon">--</strong></div>
+      </div>
+    </div>
+  </aside>
+
+</body>
+</html>
