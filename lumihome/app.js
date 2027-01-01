@@ -14,14 +14,19 @@ import { PetAudio } from "./audio.js";
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
   const line = new Date().toLocaleTimeString([], { hour12: false }) + " " + (isErr ? "ERR " : "") + msg;
   debugLines.push(line);
   if (debugLines.length > 80) debugLines.shift();
-  try { localStorage.setItem(DEBUG_KEY, JSON.stringify(debugLines.slice(-40))); } catch {}
+  if (!dbg._t) {
+    dbg._t = setTimeout(() => {
+      dbg._t = 0;
+      try { localStorage.setItem(DEBUG_KEY, JSON.stringify(debugLines.slice(-40))); } catch {}
+    }, 1500);
+  }
   const el = document.getElementById("debug-log");
   if (el) { el.textContent = debugLines.slice(-30).join("\n"); el.scrollTop = el.scrollHeight; }
   (isErr ? console.warn : console.log)("[LumiHome] " + msg);
@@ -47,7 +52,6 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   alpha: true,
   powerPreference: "high-performance",
-  preserveDrawingBuffer: true,
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -71,10 +75,16 @@ const reticle = new THREE.Group();
 reticle.matrixAutoUpdate = false;
 reticle.visible = false;
 const retRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.11, 0.14, 36).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0x67f3ff, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+  new THREE.RingGeometry(0.11, 0.15, 36).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x67f3ff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false })
 );
-reticle.add(retRing);
+const retInner = new THREE.Mesh(
+  new THREE.CircleGeometry(0.025, 20).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false })
+);
+retRing.renderOrder = 999;
+retInner.renderOrder = 999;
+reticle.add(retRing, retInner);
 scene.add(reticle);
 
 // Home Base Coordinate Frame Root (everything in the house map lives inside this Group!)
@@ -164,7 +174,7 @@ function spawnPopEmoji(emoji, x = window.innerWidth * 0.5, y = window.innerHeigh
   el.textContent = emoji;
   el.style.left = x + "px";
   el.style.top = y + "px";
-  document.body.appendChild(el);
+  (overlayEl || document.body).appendChild(el);
   setTimeout(() => el.remove(), 980);
 }
 
@@ -195,19 +205,103 @@ function updateHUD() {
   } else if (hideGame) {
     bannerEl.classList.remove("hidden");
   } else if (appMode === "xr" && !xrBasePlaced) {
-    bannerEl.textContent = "Point at your Home Base floor spot & tap the ring to anchor your house map";
+    bannerEl.textContent = "Move phone slowly over the floor, or tap Place Here";
     bannerEl.classList.remove("hidden", "hot");
   } else {
     bannerEl.classList.add("hidden");
   }
+  const pb = $("xr-place-bar");
+  if (pb) pb.classList.toggle("hidden", !(appMode === "xr" && !xrBasePlaced));
+}
+
+// Camera AR (No-WebXR fallback using getUserMedia + optional gyro)
+let cameraStream = null;
+let camPrevClear = null;
+let gyroActive = false;
+let gyroBaseBeta = null;
+let gyroBaseGamma = null;
+
+function onDeviceOrientation(e) {
+  if (appMode !== "camera" || e.beta == null || e.gamma == null) return;
+  if (gyroBaseBeta === null) { gyroBaseBeta = e.beta; gyroBaseGamma = e.gamma; return; }
+  const dy = clamp((e.gamma - gyroBaseGamma) * 0.012, -0.55, 0.55);
+  const dp = clamp((e.beta - gyroBaseBeta) * 0.008, -0.22, 0.35);
+  orbitYaw += (dy - orbitYaw) * 0.12;
+  orbitPitch += (clamp(0.26 + dp, 0.08, 0.7) - orbitPitch) * 0.12;
+}
+
+function stopCamera() {
+  if (cameraStream) {
+    try { cameraStream.getTracks().forEach((t) => t.stop()); } catch {}
+    cameraStream = null;
+  }
+  const v = $("camera-video");
+  if (v) { v.srcObject = null; v.classList.add("hidden"); }
+  document.body.classList.remove("in-cam");
+  if (camPrevClear && appMode !== "xr") {
+    renderer.setClearColor(camPrevClear.color, camPrevClear.alpha);
+    camPrevClear = null;
+  }
+  if (gyroActive) {
+    window.removeEventListener("deviceorientation", onDeviceOrientation);
+    gyroActive = false;
+  }
+  gyroBaseBeta = null; gyroBaseGamma = null;
+}
+
+async function enterCameraAR() {
+  audio.init();
+  stopXR();
+  stopCamera();
+  appMode = "camera";
+  roomImg.classList.add("hidden");
+  diorama.setVisible(false);
+  homeRoot.position.set(0, -0.44, 0.15);
+  homeRoot.rotation.set(0, 0, 0);
+  homeRoot.visible = true;
+  reticle.visible = false;
+  orbitYaw = 0.0; orbitPitch = 0.24; orbitDist = 1.24;
+  setModeButtons("mode-camera");
+
+  if (!camPrevClear) {
+    camPrevClear = { color: renderer.getClearColor(new THREE.Color()).clone(), alpha: renderer.getClearAlpha() };
+  }
+  renderer.setClearColor(0x000000, 0);
+  document.body.classList.add("in-cam");
+
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera API unavailable");
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    const v = $("camera-video");
+    v.srcObject = cameraStream;
+    v.classList.remove("hidden");
+    await v.play().catch(() => {});
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function") {
+      window.addEventListener("deviceorientation", onDeviceOrientation);
+      gyroActive = true;
+    }
+    dbg("Camera AR started (no WebXR)");
+    showToast("📷 Camera AR active — drag to adjust view");
+  } catch (e) {
+    dbg("Camera AR fallback: " + errText(e), true);
+    stopCamera();
+    showToast("Camera unavailable — opening Room AR Preview");
+    return enterRoomPreview();
+  }
+  updateHUD();
 }
 
 // Mode Switching
 function enterPhoneHome() {
   stopXR();
+  stopCamera();
   appMode = "home";
   roomImg.classList.add("hidden");
   diorama.setVisible(true);
+  diorama.sync(state);
   homeRoot.position.set(0, -0.15, 0);
   homeRoot.rotation.set(0, 0, 0);
   homeRoot.visible = true;
@@ -219,6 +313,7 @@ function enterPhoneHome() {
 
 function enterRoomPreview() {
   stopXR();
+  stopCamera();
   appMode = "preview";
   roomImg.classList.remove("hidden");
   diorama.setVisible(false);
@@ -245,7 +340,14 @@ let xrStarting = false;
 let xrSafeSession = false;
 let xrFrames = 0;
 let xrLastFrameAt = 0;
+let xrStartedAt = 0;
 let xrFrameErrors = 0;
+let xrLastHitCount = 0;
+let xrFps = 0;
+let xrFpsFrames = 0;
+let xrFpsAt = 0;
+let xrDiagAt = 0;
+let xrLastErr = "";
 let xrWatchdogTimer = 0;
 let xrAutoSafeTried = false;
 let xrFailReason = "";
@@ -271,9 +373,10 @@ function errText(e) {
 async function enterHouseXR(opts = {}) {
   if (xrStarting) return;
   audio.init();
+  stopCamera();
   if (!navigator.xr) {
-    showToast("WebXR AR requires Android Chrome + ARCore — opening Room AR Preview");
-    return enterRoomPreview();
+    showToast("WebXR unavailable — opening Camera AR");
+    return enterCameraAR();
   }
   const safe = !!opts.safe || safeAREnabled();
   xrStarting = true;
@@ -289,10 +392,11 @@ async function enterHouseXR(opts = {}) {
     // Depth sensing is deliberately NOT requested (see note above).
     // Safe AR: only hit-test + DOM overlay.
     const attempts = safe
-      ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
-         { requiredFeatures: ["hit-test"] }]
-      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+      ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"] }]
+      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"] }];
 
     let lastErr = null;
@@ -350,7 +454,16 @@ async function enterHouseXR(opts = {}) {
     xrAnchor = null;
     xrFrames = 0;
     xrFrameErrors = 0;
-    xrLastFrameAt = performance.now();
+    xrLastHitCount = 0;
+    xrFps = 0;
+    xrFpsFrames = 0;
+    xrLastErr = "";
+    xrStartedAt = performance.now();
+    xrFpsAt = xrStartedAt;
+    xrDiagAt = 0;
+    xrLastFrameAt = xrStartedAt;
+    const diagEl = $("xr-diag");
+    if (diagEl) { diagEl.textContent = "v" + APP_VERSION + " · XR started (" + refType + ")…"; diagEl.classList.remove("hidden"); }
     roomImg.classList.add("hidden");
     $("camera-video")?.classList.add("hidden");
     diorama.setVisible(false);
@@ -377,6 +490,8 @@ function onXREnded(session) {
   clearTimeout(xrWatchdogTimer);
   xrSession = null; xrHitTestSource = null; xrAnchor = null; xrLightProbe = null;
   document.body.classList.remove("in-xr");
+  $("xr-diag")?.classList.add("hidden");
+  $("xr-place-bar")?.classList.add("hidden");
   if (xrPrevClear) { renderer.setClearColor(xrPrevClear.color, xrPrevClear.alpha); xrPrevClear = null; }
   try { renderer.xr.setFramebufferScaleFactor(1); } catch {}
   dbg("AR session ended" + (xrFailReason ? " (watchdog: " + xrFailReason + ")" : ""));
@@ -421,33 +536,42 @@ function stopXR() {
 }
 
 function setModeButtons(activeId) {
-  for (const id of ["mode-home", "mode-xr", "mode-preview"]) {
-    $(id).classList.toggle("active", id === activeId);
+  for (const id of ["mode-home", "mode-xr", "mode-camera", "mode-preview"]) {
+    const el = $(id);
+    if (el) el.classList.toggle("active", id === activeId);
   }
+}
+
+function placeHomeBaseInFront() {
+  if (appMode !== "xr") return;
+  const cp = new THREE.Vector3();
+  const fwd = new THREE.Vector3();
+  camera.getWorldPosition(cp);
+  camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
+  fwd.normalize();
+  const floorY = cp.y > 0.4 ? Math.max(0, cp.y - 1.2) : cp.y - 0.55;
+  homeRoot.position.set(cp.x + fwd.x * 1.0, floorY, cp.z + fwd.z * 1.0);
+  homeRoot.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+  homeRoot.visible = true;
+  xrBasePlaced = true;
+  reticle.visible = false;
+  state.house.homeBaseAnchored = true;
+  audio.playHatchFanfare();
+  showToast("Home Base placed in front of you!");
+  saveState(state);
+  updateHUD();
 }
 
 function onXRSelect() {
   if (!xrBasePlaced) {
-    if (!reticle.visible && !xrHitTestSource) {
-      // No hit-test available: place Home Base ~1 m ahead of the phone, on the floor
-      const cp = new THREE.Vector3();
-      const fwd = new THREE.Vector3();
-      camera.getWorldPosition(cp);
-      camera.getWorldDirection(fwd);
-      fwd.y = 0;
-      if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
-      fwd.normalize();
-      homeRoot.position.set(cp.x + fwd.x * 1.0, Math.max(0, cp.y - 1.2), cp.z + fwd.z * 1.0);
-      homeRoot.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
-      homeRoot.visible = true;
-      xrBasePlaced = true;
-      state.house.homeBaseAnchored = true;
-      showToast("Home Base placed in front of you");
-      saveState(state);
-      updateHUD();
+    if (!reticle.visible) {
+      if (!xrHitTestSource || performance.now() - xrStartedAt > 1800) {
+        placeHomeBaseInFront();
+      }
       return;
     }
-    if (!reticle.visible) return;
     homeRoot.position.setFromMatrixPosition(reticle.matrix);
     // Align yaw horizontally toward camera so saved house map aligns consistently!
     const camPos = new THREE.Vector3();
@@ -681,6 +805,7 @@ function openJournalSheet() {
 // Wire Buttons
 $("mode-home").addEventListener("click", enterPhoneHome);
 $("mode-xr").addEventListener("click", enterHouseXR);
+$("mode-camera")?.addEventListener("click", enterCameraAR);
 $("mode-preview").addEventListener("click", enterRoomPreview);
 
 $("btn-feed").addEventListener("click", () => tossTreat());
@@ -830,12 +955,20 @@ function onFrameError(e, inXR) {
     dbg("frame error" + (inXR ? " (AR)" : "") + ": " + msg + (e && e.stack ? " @ " + String(e.stack).split("\n")[1] : ""), true);
     onFrameError.last = msg; onFrameError.at = performance.now();
   }
-  if (inXR) xrFrameErrors++;
+  if (inXR) { xrFrameErrors++; xrLastErr = msg.slice(0, 48); }
   try { renderer.render(scene, camera); } catch {}
 }
 
 function tickFrame(now, frame) {
-  if (frame && appMode === "xr") { xrFrames++; xrLastFrameAt = performance.now(); if (xrFrameErrors > 0 && xrFrames % 30 === 0) xrFrameErrors--; }
+  if (frame && appMode === "xr") {
+    const pnow = performance.now();
+    xrFrames++; xrLastFrameAt = pnow; xrFpsFrames++;
+    if (pnow - xrFpsAt >= 500) {
+      xrFps = Math.round((xrFpsFrames * 1000) / (pnow - xrFpsAt));
+      xrFpsFrames = 0; xrFpsAt = pnow;
+    }
+    if (xrFrameErrors > 0 && xrFrames % 30 === 0) xrFrameErrors--;
+  }
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   const t = now * 0.001;
@@ -845,15 +978,26 @@ function tickFrame(now, frame) {
     const refSpace = renderer.xr.getReferenceSpace();
     if (!xrBasePlaced && xrHitTestSource && refSpace) {
       const hits = frame.getHitTestResults(xrHitTestSource);
+      xrLastHitCount = hits.length;
       if (hits.length > 0) {
         lastHitResult = hits[0];
         const pose = lastHitResult.getPose(refSpace);
         if (pose) {
           reticle.visible = true;
           reticle.matrix.fromArray(pose.transform.matrix);
+          const pulse = 0.92 + Math.sin(t * 5) * 0.08;
+          retRing.scale.set(pulse, pulse, pulse);
         }
       } else {
         reticle.visible = false;
+      }
+    }
+    const pnow2 = performance.now();
+    if (pnow2 - xrDiagAt >= 250) {
+      xrDiagAt = pnow2;
+      const diagEl = $("xr-diag");
+      if (diagEl) {
+        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + (reticle.visible ? "ON" : "OFF") + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · err:" + (xrLastErr || "none");
       }
     }
     if (xrAnchor && refSpace) {
@@ -994,7 +1138,7 @@ function tickFrame(now, frame) {
         lastRecordPos.copy(petPos);
         recordExplorationStep(state, petPos.x, petPos.z);
         state.house.petPos = { x: Math.round(petPos.x * 100) / 100, z: Math.round(petPos.z * 100) / 100 };
-        diorama.sync(state);
+        if (appMode !== "xr") diorama.sync(state);
       }
 
       petRig.root.position.copy(petPos);
@@ -1013,9 +1157,9 @@ function tickFrame(now, frame) {
     }
   }
 
-  // Update minimap ~6 times/sec
+  // Update minimap (~2/sec in XR to keep frames light, ~6/sec otherwise)
   minimapTimer += dt;
-  if (minimapTimer > 0.16) {
+  if (minimapTimer > (appMode === "xr" ? 0.5 : 0.16)) {
     minimapTimer = 0;
     renderMinimap(minimapCanvas, state, appMode === "xr" ? camLocal : null, petPos, !!hideGame);
   }
@@ -1061,7 +1205,18 @@ $("toggle-safe-ar").addEventListener("change", (e) => {
   try { localStorage.setItem(SAFE_AR_KEY, e.target.checked ? "1" : "0"); } catch {}
   showToast(e.target.checked ? "Safe AR on: minimal AR features" : "Safe AR off");
 });
+$("btn-problem-cam")?.addEventListener("click", () => { hideARProblem(); enterCameraAR(); });
+$("btn-settings-cam")?.addEventListener("click", () => { $("settings-sheet").classList.add("hidden"); enterCameraAR(); });
+$("btn-place-here")?.addEventListener("click", placeHomeBaseInFront);
+$("btn-switch-cam")?.addEventListener("click", enterCameraAR);
 $("btn-problem-safe").addEventListener("click", () => { hideARProblem(); enterHouseXR({ safe: true }); });
+
+// Prevent DOM overlay HUD taps from firing WebXR 'select'
+for (const sel of [".hud-top", ".hud-bottom", "#xr-place-bar", "#update-banner", ".sheet"]) {
+  document.querySelectorAll(sel).forEach((el) => {
+    el.addEventListener("beforexrselect", (e) => e.preventDefault());
+  });
+}
 $("btn-problem-retry").addEventListener("click", () => { hideARProblem(); enterHouseXR(); });
 $("btn-problem-close").addEventListener("click", hideARProblem);
 $("btn-update-reload").addEventListener("click", () => window.location.reload());
@@ -1099,7 +1254,9 @@ window.__LUMI__ = {
   },
   version: APP_VERSION,
   enterHouseXR,
-  getXRDebug: () => ({ frames: xrFrames, errors: xrFrameErrors, mode: appMode, safe: xrSafeSession }),
+  enterCameraAR,
+  placeHomeBaseInFront,
+  getXRDebug: () => ({ frames: xrFrames, fps: xrFps, hits: xrLastHitCount, reticle: reticle.visible, base: xrBasePlaced, errors: xrFrameErrors, mode: appMode, safe: xrSafeSession }),
   getStats: () => ({
     name: state.pet.name,
     hatched: state.pet.hatched,
