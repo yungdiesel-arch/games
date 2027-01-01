@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040814" />
+  <title>Aether Pool AR — Bioluminescent Life in Your Room</title>
+  <meta name="description" content="Open a glowing bioluminescent portal on your table or floor. Watch evolving 3D deep-sea creatures swim through your room in Augmented Reality." />
+  <meta property="og:title" content="Aether Pool AR — Bioluminescent Life in Your Room" />
+  <meta property="og:description" content="Evolving 3D bioluminescent creatures swimming through your real room in WebXR Augmented Reality." />
+  <meta property="og:image" content="https://yungdiesel-arch.github.io/games/ar-creatures/og-preview.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Camera AR fallback video & Sample Room Preview image -->
+  <video id="camera-video" class="hidden" autoplay playsinline muted></video>
+  <img id="room-backdrop" class="hidden" src="./assets/room-backdrop.jpg" alt="" />
+
+  <!-- Main Three.js WebGL / WebXR Canvas -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- 3-Step Onboarding & Launch Landing -->
+  <section id="landing">
+    <div class="landing-card">
+      <div class="brand-pill"><span class="brand-dot"></span> WebXR Living Ecosystem</div>
+      <h1>Aether Pool AR</h1>
+      <p class="landing-sub">Open a glowing bioluminescent portal on your floor or table. Watch modular 3D creatures swim, react to you, and evolve over days.</p>
+
+      <div class="steps-grid">
+        <div class="step-box">
+          <div class="step-num">1</div>
+          <strong>Scan Surface</strong>
+          <span>Point camera at a floor or table</span>
+        </div>
+        <div class="step-box">
+          <div class="step-num">2</div>
+          <strong>Open Portal</strong>
+          <span>Tap the glowing ring to anchor life</span>
+        </div>
+        <div class="step-box">
+          <div class="step-num">3</div>
+          <strong>Feed &amp; Evolve</strong>
+          <span>Tap to drop food, inspect &amp; collect</span>
+        </div>
+      </div>
+
+      <div class="cta-stack">
+        <button id="btn-start-ar" class="btn btn-primary">✦ Start WebXR AR</button>
+        <button id="btn-start-camera" class="btn btn-secondary">📷 Camera AR Mode (iPhone / Fallback)</button>
+        <button id="btn-start-preview" class="btn btn-secondary">🛋️ Preview in Sample Room (3D)</button>
+      </div>
+      <div id="xr-status" class="xr-status">Checking ARCore / WebXR support…</div>
+    </div>
+  </section>
+
+  <!-- Interactive DOM Overlay (works inside live WebXR AR + all fallback modes) -->
+  <div id="ar-overlay">
+    <header class="hud-top">
+      <div class="hud-pill">
+        <span id="mode-badge" class="mode-badge">AR</span>
+        <span id="hud-stats">0 creatures · 0 species</span>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-gyro" class="icon-btn hidden" title="Enable Gyroscope" aria-label="Enable Gyroscope">🧭</button>
+        <button id="btn-audio" class="icon-btn" title="Toggle Spatial Audio" aria-label="Toggle Spatial Audio">🔊</button>
+        <button id="btn-share" class="icon-btn" title="Share App" aria-label="Share App">↗</button>
+        <button id="btn-exit" class="icon-btn" title="Menu / Exit AR" aria-label="Exit">✕</button>
+      </div>
+    </header>
+
+    <div id="ar-prompt" class="hidden">Move phone slowly to detect a surface…</div>
+
+    <footer class="hud-bottom">
+      <!-- Creature Inspector Card -->
+      <section id="creature-card" class="hidden" aria-live="polite">
+        <div class="cc-head">
+          <div>
+            <h3 class="cc-title">
+              <span id="cc-swatch" class="cc-swatch"></span>
+              <span id="cc-name">Specimen</span>
+            </h3>
+            <div id="cc-sub" class="cc-sub">Archetype · Diet</div>
+          </div>
+          <button id="cc-close" class="cc-close" aria-label="Close">✕</button>
+        </div>
+        <div class="cc-stats">
+          <div class="stat-chip"><span>Size</span><strong id="cc-size">18 cm</strong></div>
+          <div class="stat-chip"><span>Gen</span><strong id="cc-gen">G1</strong></div>
+          <div class="stat-chip"><span>Energy</span><strong id="cc-energy">84%</strong></div>
+          <div class="stat-chip"><span>Habitat</span><strong id="cc-hab">Mid</strong></div>
+        </div>
+        <div id="cc-parts" class="cc-parts"></div>
+        <div class="cc-actions">
+          <button id="btn-cc-feed" class="btn btn-mint">✨ Feed</button>
+          <button id="btn-cc-catch" class="btn btn-violet">🧬 Catch</button>
+          <button id="btn-cc-rename" class="btn btn-secondary">✎ Name</button>
+        </div>
+      </section>
+
+      <!-- Bottom Control Dock -->
+      <nav class="dock">
+        <button id="btn-feed" class="dock-btn accent"><span class="ico">✨</span>Feed</button>
+        <button id="btn-bestiary" class="dock-btn"><span class="ico">🧬</span>Bestiary</button>
+        <button id="btn-photo" class="dock-btn"><span class="ico">📸</span>Photo</button>
+        <button id="btn-evolve" class="dock-btn"><span class="ico">⏩</span>+1 Day</button>
+        <button id="btn-backdrop" class="dock-btn"><span class="ico">🌌</span>Room</button>
+      </nav>
+    </footer>
+  </div>
+
+  <!-- New Species Discovery Toast -->
+  <div id="toast" role="status" aria-live="polite">
+    <span id="toast-dot" class="toast-dot"></span>
+    <div id="toast-txt" class="toast-txt"><strong>New Species Evolved</strong><span></span></div>
+  </div>
+
+  <!-- Bestiary Drawer with Live 3D Spinning Preview -->
+  <div id="bestiary-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>🧬 Species Bestiary</h2>
+        <button id="btn-bestiary-close" class="cc-close" aria-label="Close">✕</button>
+      </div>
+      <div class="bestiary-stage">
+        <canvas id="bestiary-canvas"></canvas>
+        <div class="bestiary-caption">
+          <strong id="bestiary-sel-name">Select a species</strong>
+          <span id="bestiary-sel-meta">Drag to rotate 3D specimen</span>
+        </div>
+      </div>
+      <div id="bestiary-grid" class="bestiary-grid"></div>
+    </div>
+  </div>
+
+  <!-- Photo Snapshot Sheet -->
+  <div id="photo-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>📸 AR Snapshot</h2>
+        <button id="btn-photo-close" class="cc-close" aria-label="Close">✕</button>
+      </div>
+      <img id="photo-img" alt="Aether Pool AR snapshot" />
+      <p id="photo-note" class="photo-note"></p>
+      <div class="cta-stack">
+        <button id="btn-photo-share" class="btn btn-primary">↗ Share Photo</button>
+        <a id="btn-photo-save" class="btn btn-secondary" download="aether-pool-ar.png">⬇ Save PNG</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- While You Were Away Recap Modal -->
+  <div id="away-sheet" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>🌊 While You Were Away</h2>
+        <button id="btn-away-close" class="cc-close" aria-label="Close">✕</button>
+      </div>
+      <p id="away-desc" class="photo-note"></p>
+      <div class="away-stats">
+        <div class="away-box"><strong id="away-births">0</strong><span>Births</span></div>
+        <div class="away-box"><strong id="away-new">0</strong><span>New Species</span></div>
+        <div class="away-box"><strong id="away-living">0</strong><span>Living Now</span></div>
+      </div>
+      <p id="away-names" class="photo-note"></p>
+      <button id="btn-away-ok" class="btn btn-primary">Return to Pool</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
