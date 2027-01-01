@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=1.2.0" />
+  <link rel="stylesheet" href="./style.css?v=1.3.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -29,11 +29,11 @@
           <div class="pet-badge-row">
             <span id="hud-name" class="pet-name">Lumi</span>
             <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v1.2.0</span>
+            <span id="version-badge" class="ver-pill" aria-label="App version">v1.3.0</span>
           </div>
           <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
         </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.2.0 · XR init…</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.3.0 · XR init…</div>
       </div>
 
       <div class="top-right">
@@ -51,6 +51,11 @@
 
     <div class="center-stack">
       <div id="center-banner" class="center-banner">🌀 Tap the glowing Star-Egg 3 times to hatch your companion!</div>
+      <div id="surface-pill" class="surface-pill hidden">Floor</div>
+      <div id="floor-coach" class="floor-coach hidden">
+        <div class="coach-row"><span class="coach-phone">📱</span><span id="floor-coach-txt">Sweep phone slowly over the floor…</span></div>
+        <div class="coach-track"><div id="floor-coach-bar" class="coach-fill" style="width:15%"></div></div>
+      </div>
       <div id="xr-place-bar" class="xr-place-bar hidden">
         <button id="btn-place-here" class="btn btn-primary btn-compact">📍 Place Here</button>
         <button id="btn-switch-cam" class="btn btn-secondary btn-compact">📷 Camera AR</button>
@@ -195,6 +200,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=1.2.0"></script>
+  <script type="module" src="./app.js?v=1.3.0"></script>
 </body>
 </html>

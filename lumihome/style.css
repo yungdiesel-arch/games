@@ -290,3 +290,29 @@ body.in-xr, body.in-xr #gl-canvas { background: transparent !important; }
 .btn-compact { min-height: 36px; padding: 0 13px; font-size: 0.78rem; border-radius: 999px; }
 body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { background: transparent !important; }
 
+
+/* v1.3.0 Floor-scan coaching UI & live surface preview pill */
+.surface-pill {
+  pointer-events: none;
+  padding: 4px 12px; border-radius: 999px;
+  background: rgba(8, 16, 38, 0.88); border: 1px solid var(--cyan);
+  color: #e8fcff; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.surface-pill.surf-couch { border-color: #ffb266; color: #ffe0bd; }
+.surface-pill.surf-table { border-color: #c58cff; color: #edd9ff; }
+.floor-coach {
+  pointer-events: none;
+  width: min(290px, 84vw); padding: 9px 13px; border-radius: 16px;
+  background: rgba(6, 14, 34, 0.9); border: 1px solid rgba(103, 243, 255, 0.42);
+  display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.coach-row { display: flex; align-items: center; gap: 8px; font-size: 0.74rem; font-weight: 700; color: #dff7ff; }
+.coach-phone { display: inline-block; font-size: 1.05rem; animation: phoneSweep 1.6s ease-in-out infinite; }
+@keyframes phoneSweep {
+  0%, 100% { transform: translateX(-5px) rotate(-10deg); }
+  50% { transform: translateX(7px) rotate(10deg); }
+}
+.coach-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.coach-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #67f3ff, #6bffc8); transition: width 0.25s ease; }

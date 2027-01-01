@@ -10,11 +10,12 @@ import {
   getHouseStats, pickHidingSpot, HouseDiorama3D, renderMinimap,
 } from "./house.js";
 import { PetAudio } from "./audio.js";
+import { SpatialWorld, pointInPolygon, clampInsidePolygon } from "./spatial.js";
 
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -106,6 +107,19 @@ const petTarget = new THREE.Vector3(petPos.x, 0, petPos.z);
 let petFacing = 0;
 let petHappyTimer = 0;
 let eggWobbleBoost = 0;
+
+// v1.3.0 Spatial Recognition & Deliberate Hop Locomotion
+const spatial = new SpatialWorld();
+let petSurface = null;     // current raised surface object from state.house.surfaces, or null for floor
+let targetSurface = null;  // desired raised surface, or null for floor
+let treatSurface = null;   // raised surface the active treat sits on, or null for floor
+let petHop = null;         // { start, end, t, duration, peakY, toSurface, thenTarget }
+let reticleSurfaceLabel = "Floor";
+let reticleSurfaceType = "floor";
+let lastXRFrame = null;
+let xrPlaneAt = 0;
+let xrBgHitAt = 0;
+let xrSurfSyncAt = 0;
 
 // Tossed Star-Berry Treat
 const treatGroup = new THREE.Group();
@@ -283,8 +297,9 @@ async function enterCameraAR() {
       window.addEventListener("deviceorientation", onDeviceOrientation);
       gyroActive = true;
     }
+    petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
     dbg("Camera AR started (no WebXR)");
-    showToast("📷 Camera AR active — drag to adjust view");
+    showToast("📷 Camera AR (no spatial tracking) — placement is approximate on virtual floor");
   } catch (e) {
     dbg("Camera AR fallback: " + errText(e), true);
     stopCamera();
@@ -395,7 +410,8 @@ async function enterHouseXR(opts = {}) {
       ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"] }]
-      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "plane-detection", "dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "plane-detection", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"] }];
 
@@ -435,11 +451,21 @@ async function enterHouseXR(opts = {}) {
     renderer.xr.setReferenceSpaceType(refType);
     await withTimeout(renderer.xr.setSession(session), 10000, "Starting AR rendering");
 
-    // Hit-test source (non-fatal if it fails: placement falls back to 1 m ahead)
+    spatial.reset(refType);
+    petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
+
+    // Hit-test source with entityTypes ['plane','point','mesh'] where supported
     xrHitTestSource = null;
     try {
       const viewerSpace = await withTimeout(session.requestReferenceSpace("viewer"), 4000, "viewer space");
-      xrHitTestSource = await withTimeout(session.requestHitTestSource({ space: viewerSpace }), 5000, "hit-test");
+      try {
+        xrHitTestSource = await withTimeout(
+          session.requestHitTestSource({ space: viewerSpace, entityTypes: ["plane", "point", "mesh"] }),
+          5000, "hit-test"
+        );
+      } catch {
+        xrHitTestSource = await withTimeout(session.requestHitTestSource({ space: viewerSpace }), 5000, "hit-test");
+      }
     } catch (e) {
       dbg("Hit-test unavailable: " + errText(e), true);
     }
@@ -463,7 +489,9 @@ async function enterHouseXR(opts = {}) {
     xrDiagAt = 0;
     xrLastFrameAt = xrStartedAt;
     const diagEl = $("xr-diag");
-    if (diagEl) { diagEl.textContent = "v" + APP_VERSION + " · XR started (" + refType + ")…"; diagEl.classList.remove("hidden"); }
+    if (diagEl) { diagEl.textContent = "v" + APP_VERSION + " · XR (" + refType + ")…"; diagEl.classList.remove("hidden"); }
+    $("floor-coach")?.classList.remove("hidden");
+    const cb = $("floor-coach-bar"); if (cb) cb.style.width = Math.round(spatial.scanProgress * 100) + "%";
     roomImg.classList.add("hidden");
     $("camera-video")?.classList.add("hidden");
     diorama.setVisible(false);
@@ -492,6 +520,9 @@ function onXREnded(session) {
   document.body.classList.remove("in-xr");
   $("xr-diag")?.classList.add("hidden");
   $("xr-place-bar")?.classList.add("hidden");
+  $("floor-coach")?.classList.add("hidden");
+  $("surface-pill")?.classList.add("hidden");
+  lastXRFrame = null;
   if (xrPrevClear) { renderer.setClearColor(xrPrevClear.color, xrPrevClear.alpha); xrPrevClear = null; }
   try { renderer.xr.setFramebufferScaleFactor(1); } catch {}
   dbg("AR session ended" + (xrFailReason ? " (watchdog: " + xrFailReason + ")" : ""));
@@ -542,6 +573,29 @@ function setModeButtons(activeId) {
   }
 }
 
+function recalibrateFloor(newFloorY, reason) {
+  if (appMode !== "xr") return;
+  const oldY = homeRoot.position.y;
+  homeRoot.position.y = newFloorY;
+  // Keep floor-bound pet & treats firmly on the recalibrated floor
+  if (!petSurface && !petHop) petPos.y = 0;
+  if (treatActive && !treatSurface) treatGroup.position.y = 0.03;
+  spatial.syncToHouseMemory(state, homeRoot);
+  $("floor-coach")?.classList.add("hidden");
+  dbg("Floor recalibrated (" + reason + "): " + oldY.toFixed(2) + "m -> " + newFloorY.toFixed(2) + "m");
+  showToast("✨ Found your floor!");
+}
+
+function updateSurfacePill(type, label) {
+  reticleSurfaceType = type || "floor";
+  reticleSurfaceLabel = label || "Floor";
+  const pill = $("surface-pill");
+  if (!pill) return;
+  if (appMode !== "xr") { pill.classList.add("hidden"); return; }
+  pill.textContent = reticleSurfaceLabel;
+  pill.className = "surface-pill" + (type === "couch" ? " surf-couch" : type === "table" ? " surf-table" : "");
+}
+
 function placeHomeBaseInFront() {
   if (appMode !== "xr") return;
   const cp = new THREE.Vector3();
@@ -551,20 +605,40 @@ function placeHomeBaseInFront() {
   fwd.y = 0;
   if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
   fwd.normalize();
-  const floorY = cp.y > 0.4 ? Math.max(0, cp.y - 1.2) : cp.y - 0.55;
-  homeRoot.position.set(cp.x + fwd.x * 1.0, floorY, cp.z + fwd.z * 1.0);
+  // Never guess camera.y - const: use local-floor y = 0 or calibrated spatial.floorY!
+  homeRoot.position.set(cp.x + fwd.x * 1.15, spatial.floorY, cp.z + fwd.z * 1.15);
   homeRoot.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
   homeRoot.visible = true;
   xrBasePlaced = true;
   reticle.visible = false;
   state.house.homeBaseAnchored = true;
+  spatial.syncToHouseMemory(state, homeRoot);
   audio.playHatchFanfare();
-  showToast("Home Base placed in front of you!");
+  showToast(spatial.floorConfirmed ? "Home Base anchored on your floor!" : "Home Base placed — sweep phone to lock exact floor");
   saveState(state);
   updateHUD();
 }
 
-function onXRSelect() {
+function getXRTapRay(e) {
+  const ray = new THREE.Ray();
+  try {
+    const refSpace = renderer.xr.getReferenceSpace();
+    if (e && e.inputSource && e.inputSource.targetRaySpace && lastXRFrame && refSpace) {
+      const pose = lastXRFrame.getPose(e.inputSource.targetRaySpace, refSpace);
+      if (pose) {
+        const m = new THREE.Matrix4().fromArray(pose.transform.matrix);
+        ray.origin.setFromMatrixPosition(m);
+        ray.direction.set(0, 0, -1).transformDirection(m).normalize();
+        return ray;
+      }
+    }
+  } catch {}
+  camera.getWorldPosition(ray.origin);
+  camera.getWorldDirection(ray.direction);
+  return ray;
+}
+
+function onXRSelect(e) {
   if (!xrBasePlaced) {
     if (!reticle.visible) {
       if (!xrHitTestSource || performance.now() - xrStartedAt > 1800) {
@@ -573,7 +647,8 @@ function onXRSelect() {
       return;
     }
     homeRoot.position.setFromMatrixPosition(reticle.matrix);
-    // Align yaw horizontally toward camera so saved house map aligns consistently!
+    // Keep Home Base on the floor height even if reticle momentarily brushed a couch
+    if (reticleSurfaceType !== "floor") homeRoot.position.y = spatial.floorY;
     const camPos = new THREE.Vector3();
     camera.getWorldPosition(camPos);
     const yaw = Math.atan2(camPos.x - homeRoot.position.x, camPos.z - homeRoot.position.z);
@@ -582,17 +657,30 @@ function onXRSelect() {
     xrBasePlaced = true;
     reticle.visible = false;
     state.house.homeBaseAnchored = true;
+    spatial.syncToHouseMemory(state, homeRoot);
     if (lastHitResult && typeof lastHitResult.createAnchor === "function") {
       lastHitResult.createAnchor().then((a) => { xrAnchor = a; }).catch(() => {});
     }
     audio.playHatchFanfare();
-    showToast("Home Base anchored! Walk around to teach " + state.pet.name + " your house");
+    showToast("Home Base anchored on " + (spatial.floorConfirmed ? "your floor!" : "floor estimate!"));
     saveState(state);
     updateHUD();
   } else if (!state.pet.hatched) {
     tapEgg();
   } else {
-    tossTreat();
+    // Raycast tap against detected planes (nearest first) so food lands on actual floor/couch/table!
+    const ray = getXRTapRay(e);
+    const hit = spatial.raycastWorld(ray, homeRoot);
+    if (hit) {
+      const surf = hit.type !== "floor"
+        ? SpatialWorld.findRaisedSurfaceAt(state, hit.localPoint.x, hit.localPoint.z, hit.height)
+          || { id: hit.surfaceId || "tmp", type: hit.type, label: hit.label, height: hit.height, cx: hit.localPoint.x, cz: hit.localPoint.z, polygon: [{ x: hit.localPoint.x - 0.35, z: hit.localPoint.z - 0.35 }, { x: hit.localPoint.x + 0.35, z: hit.localPoint.z - 0.35 }, { x: hit.localPoint.x + 0.35, z: hit.localPoint.z + 0.35 }, { x: hit.localPoint.x - 0.35, z: hit.localPoint.z + 0.35 }] }
+        : null;
+      tossTreat(hit.localPoint, surf);
+      showToast("🍓 Tossed treat onto " + hit.label + "!");
+    } else {
+      tossTreat();
+    }
   }
 }
 
@@ -641,19 +729,20 @@ function petCompanion(clientX, clientY) {
   updateHUD();
 }
 
-function tossTreat(localPt = null) {
+function tossTreat(localPt = null, surf = null) {
   audio.init();
   if (!state.pet.hatched) return tapEgg();
   if (hideGame) { showToast("Find " + state.pet.name + " first!"); return; }
 
-  const p = localPt || new THREE.Vector3(
+  const p = localPt ? localPt.clone() : new THREE.Vector3(
     petPos.x + (Math.random() - 0.5) * 0.85,
     0.03,
     petPos.z + (Math.random() - 0.5) * 0.85
   );
-  p.x = clamp(p.x, -1.8, 1.8);
-  p.z = clamp(p.z, -1.8, 1.8);
-  p.y = 0.03;
+  p.x = clamp(p.x, -2.4, 2.4);
+  p.z = clamp(p.z, -2.4, 2.4);
+  treatSurface = surf || null;
+  p.y = (treatSurface ? treatSurface.height : 0) + 0.03;
   treatGroup.position.copy(p);
   treatGroup.visible = true;
   treatActive = true;
@@ -724,14 +813,33 @@ function handleTap(clientX, clientY) {
     }
   }
 
-  // Otherwise tap floor to guide pet to explore that spot
+  // Otherwise raycast against detected surfaces (nearest first) or calibrated floor
   if (state.pet.hatched && !hideGame) {
+    if (appMode === "xr") {
+      const hit = spatial.raycastWorld(raycaster.ray, homeRoot);
+      if (hit) {
+        const lx = clamp(hit.localPoint.x, -2.6, 2.6);
+        const lz = clamp(hit.localPoint.z, -2.6, 2.6);
+        if (hit.type !== "floor") {
+          targetSurface = SpatialWorld.findRaisedSurfaceAt(state, lx, lz, hit.height) || null;
+          petTarget.set(lx, targetSurface ? targetSurface.height : hit.height, lz);
+          showToast("🐾 Heading up to " + hit.label + "!");
+        } else {
+          targetSurface = null;
+          petTarget.set(lx, 0, lz);
+        }
+        recordExplorationStep(state, lx, lz);
+        spawnPopEmoji("🐾", clientX, clientY);
+      }
+      return;
+    }
     floorPlane.constant = -homeRoot.position.y;
     const hitPt = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
       const localPt = homeRoot.worldToLocal(hitPt.clone());
       localPt.x = clamp(localPt.x, -2.2, 2.2);
       localPt.z = clamp(localPt.z, -2.2, 2.2);
+      targetSurface = null;
       petTarget.set(localPt.x, 0, localPt.z);
       recordExplorationStep(state, localPt.x, localPt.z);
       diorama.sync(state);
@@ -767,7 +875,8 @@ function closeTagSheet() { $("tag-sheet").classList.add("hidden"); }
 
 function saveTaggedSpot(name, kind) {
   const pos = walkMode === "follow" && appMode === "xr" ? getCameraLocalPos() : petPos;
-  const z = tagHouseZone(state, name, pos.x, pos.z, kind);
+  const surf = petSurface || SpatialWorld.findRaisedSurfaceAt(state, pos.x, pos.z);
+  const z = tagHouseZone(state, name, pos.x, pos.z, kind, surf ? surf.height : 0, surf ? surf.id : null);
   if (z) {
     diorama.sync(state);
     saveState(state);
@@ -973,39 +1082,83 @@ function tickFrame(now, frame) {
   lastNow = now;
   const t = now * 0.001;
 
-  // 1. WebXR Hit-Test, Anchor & Depth-Sensing Occlusion
+  // 1. WebXR Spatial Recognition: Plane Detection, Continuous Hit-Test & Floor Calibration
   if (appMode === "xr" && frame) {
+    lastXRFrame = frame;
     const refSpace = renderer.xr.getReferenceSpace();
-    if (!xrBasePlaced && xrHitTestSource && refSpace) {
+    const pnow2 = performance.now();
+    camera.getWorldPosition(_camWorld);
+
+    // 1a. Plane detection (~4x/sec)
+    if (refSpace && pnow2 - xrPlaneAt >= 250) {
+      xrPlaneAt = pnow2;
+      const pr = spatial.updateFromPlanes(frame, refSpace);
+      if (pr.recalibrated && xrBasePlaced) recalibrateFloor(pr.floorY, "plane");
+      if (xrBasePlaced && pnow2 - xrSurfSyncAt >= 1500) {
+        xrSurfSyncAt = pnow2;
+        spatial.syncToHouseMemory(state, homeRoot);
+      }
+    }
+
+    // 1b. Hit-test (every frame before placement, and ~4x/sec in background after placement for floor auto-calibration!)
+    if (xrHitTestSource && refSpace && (!xrBasePlaced || pnow2 - xrBgHitAt >= 250)) {
+      if (xrBasePlaced) xrBgHitAt = pnow2;
       const hits = frame.getHitTestResults(xrHitTestSource);
       xrLastHitCount = hits.length;
       if (hits.length > 0) {
         lastHitResult = hits[0];
         const pose = lastHitResult.getPose(refSpace);
         if (pose) {
-          reticle.visible = true;
-          reticle.matrix.fromArray(pose.transform.matrix);
-          const pulse = 0.92 + Math.sin(t * 5) * 0.08;
-          retRing.scale.set(pulse, pulse, pulse);
+          const hr = spatial.observeHit(pose.transform.matrix, _camWorld.y);
+          if (hr.recalibrated && xrBasePlaced) recalibrateFloor(hr.floorY, "hit");
+          if (!xrBasePlaced) {
+            reticle.visible = true;
+            reticle.matrix.fromArray(pose.transform.matrix);
+            const pulse = 0.92 + Math.sin(t * 5) * 0.08;
+            retRing.scale.set(pulse, pulse, pulse);
+            updateSurfacePill(hr.hitType, hr.hitLabel);
+          }
         }
-      } else {
+      } else if (!xrBasePlaced) {
         reticle.visible = false;
       }
     }
-    const pnow2 = performance.now();
-    if (pnow2 - xrDiagAt >= 250) {
-      xrDiagAt = pnow2;
-      const diagEl = $("xr-diag");
-      if (diagEl) {
-        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + (reticle.visible ? "ON" : "OFF") + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · err:" + (xrLastErr || "none");
-      }
-    }
-    if (xrAnchor && refSpace) {
-      const ap = frame.getPose(xrAnchor.anchorSpace, refSpace);
-      if (ap) homeRoot.position.setFromMatrixPosition(new THREE.Matrix4().fromArray(ap.transform.matrix));
+
+    // 1c. Live center-aim surface preview pill once Home Base is placed
+    if (xrBasePlaced && pnow2 - xrDiagAt >= 250) {
+      camera.getWorldDirection(_camFwd);
+      const aimHit = spatial.raycastWorld(new THREE.Ray(_camWorld, _camFwd), homeRoot);
+      if (aimHit) updateSurfacePill(aimHit.type, aimHit.label);
     }
 
-    // Depth sensing disabled in v1.1.0 (three.js r170 crashes the XR loop when CPU depth is granted).
+    if (xrAnchor && refSpace) {
+      const ap = frame.getPose(xrAnchor.anchorSpace, refSpace);
+      if (ap) {
+        const ax = ap.transform.position.x, az = ap.transform.position.z;
+        homeRoot.position.set(ax, spatial.floorConfirmed ? spatial.floorY : ap.transform.position.y, az);
+      }
+    }
+
+    // 1d. Floor-scan coaching progress & extended diagnostics (~4x/sec)
+    if (pnow2 - xrDiagAt >= 250) {
+      xrDiagAt = pnow2;
+      const coach = $("floor-coach");
+      if (coach) {
+        if (spatial.floorConfirmed) {
+          coach.classList.add("hidden");
+        } else {
+          coach.classList.remove("hidden");
+          const pct = Math.min(92, Math.round(Math.max(spatial.scanProgress, Math.min(0.75, xrFrames / 240)) * 100));
+          const cb = $("floor-coach-bar"); if (cb) cb.style.width = pct + "%";
+        }
+      }
+      const diagEl = $("xr-diag");
+      if (diagEl) {
+        const flStr = (spatial.floorConfirmed || spatial.hasLocalFloor) ? spatial.floorY.toFixed(2) + "m" : "?";
+        const retStr = reticle.visible ? "ON(" + reticleSurfaceLabel + ")" : "OFF";
+        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + spatial.planes.length + " · src:" + spatial.floorSource + " · err:" + (xrLastErr || "none");
+      }
+    }
   } else {
     // Smooth Orbit Camera for Phone Home & Room AR Preview
     const focusX = homeRoot.position.x + (state.pet.hatched ? petPos.x * 0.65 : 0);
@@ -1074,26 +1227,41 @@ function tickFrame(now, frame) {
       }
       petRig.animate(dt, t, { speed: 0, hiding: true, lookTargetLocal: null });
     } else {
-      // Autonomous wandering or Follow-Me walking
+      // Autonomous wandering, Follow-Me walking & Deliberate Surface Hopping
+      let desiredSurf = targetSurface;
       if (treatActive) {
-        petTarget.set(treatGroup.position.x, 0, treatGroup.position.z);
+        desiredSurf = treatSurface;
+        petTarget.set(treatGroup.position.x, treatSurface ? treatSurface.height : 0, treatGroup.position.z);
         treatCore.rotation.y = t * 3.5;
-        treatGroup.position.y = 0.032 + Math.abs(Math.sin(t * 5)) * 0.018;
+        const baseY = treatSurface ? treatSurface.height : 0;
+        treatGroup.position.y = baseY + 0.032 + Math.abs(Math.sin(t * 5)) * 0.018;
       } else if (walkMode === "follow" && appMode === "xr") {
-        // Follow behind user's footsteps in real room!
+        desiredSurf = null;
+        targetSurface = null;
         const distU = Math.hypot(camLocal.x - petPos.x, camLocal.z - petPos.z);
-        if (distU > 0.65) {
-          petTarget.set(camLocal.x, 0, camLocal.z);
-        }
-      } else {
+        if (distU > 0.65) petTarget.set(camLocal.x, 0, camLocal.z);
+      } else if (!petHop) {
         wanderTimer -= dt;
         if (wanderTimer <= 0) {
-          wanderTimer = 3.6 + Math.random() * 4.5;
-          // Prefer roaming between learned favorite zones & Home Base!
-          if (state.house.zones.length > 1 && Math.random() < 0.68) {
+          wanderTimer = 3.8 + Math.random() * 4.5;
+          const raised = (state.house.surfaces || []).filter((s) => s.type !== "floor" && (s.height || 0) >= 0.25);
+          if (petSurface && Math.random() < 0.65) {
+            // Hop back down to the floor after perching!
+            targetSurface = null; desiredSurf = null;
+            const a = Math.random() * Math.PI * 2;
+            petTarget.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6);
+          } else if (!petSurface && raised.length > 0 && Math.random() < 0.22) {
+            // Personality "favorite perch": deliberately hop onto a learned couch/table!
+            const s = raised[Math.floor(Math.random() * raised.length)];
+            targetSurface = s; desiredSurf = s;
+            petTarget.set(s.cx, s.height, s.cz);
+          } else if (state.house.zones.length > 1 && Math.random() < 0.62) {
             const zn = state.house.zones[Math.floor(Math.random() * state.house.zones.length)];
-            petTarget.set(zn.x + (Math.random() - 0.5) * 0.25, 0, zn.z + (Math.random() - 0.5) * 0.25);
+            const zs = zn.surfaceId ? (state.house.surfaces || []).find((s) => s.id === zn.surfaceId) : null;
+            targetSurface = zs || null; desiredSurf = targetSurface;
+            petTarget.set(zn.x + (Math.random() - 0.5) * 0.2, zs ? zs.height : 0, zn.z + (Math.random() - 0.5) * 0.2);
           } else {
+            targetSurface = null; desiredSurf = null;
             const a = Math.random() * Math.PI * 2;
             const r = 0.22 + Math.random() * 0.72;
             petTarget.set(Math.cos(a) * r, 0, Math.sin(a) * r);
@@ -1101,36 +1269,108 @@ function tickFrame(now, frame) {
         }
       }
 
-      // Move smoothly toward petTarget
-      const dx = petTarget.x - petPos.x;
-      const dz = petTarget.z - petPos.z;
-      const dist = Math.hypot(dx, dz);
       let speed = 0;
-      if (dist > 0.04) {
-        const maxSpd = treatActive ? 0.52 : stage.id === "baby" ? 0.28 : 0.38;
-        speed = Math.min(maxSpd, dist * 1.8);
-        petPos.x += (dx / dist) * speed * dt;
-        petPos.z += (dz / dist) * speed * dt;
-        const desiredYaw = Math.atan2(dx, dz);
-        let diff = desiredYaw - petFacing;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        petFacing += diff * Math.min(1, dt * 8);
-      } else if (treatActive) {
-        // Ate the Star-Berry!
-        treatActive = false;
-        treatGroup.visible = false;
-        petHappyTimer = 1.9;
-        state.pet.needs.hunger = clamp(state.pet.needs.hunger + 22, 0, 100);
-        state.pet.needs.energy = clamp(state.pet.needs.energy + 8, 0, 100);
-        state.pet.traits.foodie += 0.9;
-        state.pet.stats.feeds += 1;
-        boostNearestZone(state, petPos.x, petPos.z, 3, "fed");
-        audio.playChirp(null, 1.45);
-        spawnPopEmoji("🍓");
-        diorama.sync(state);
-        saveState(state);
-        updateHUD();
+      if (petHop) {
+        // Parabolic hop arc between floor and raised surface!
+        petHop.t = Math.min(1, petHop.t + dt / petHop.duration);
+        const u = petHop.t;
+        const ease = u * u * (3 - 2 * u);
+        petPos.x = petHop.start.x + (petHop.end.x - petHop.start.x) * ease;
+        petPos.z = petHop.start.z + (petHop.end.z - petHop.start.z) * ease;
+        const baseY = petHop.start.y + (petHop.end.y - petHop.start.y) * ease;
+        const arc = 4 * u * (1 - u) * Math.max(0.24, petHop.peakY - Math.max(petHop.start.y, petHop.end.y));
+        petPos.y = baseY + arc;
+        speed = 0.45;
+        if (petRig?.root) {
+          const stretch = 1 + Math.sin(u * Math.PI) * 0.14;
+          petRig.root.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+        }
+        if (u >= 1) {
+          petPos.copy(petHop.end);
+          petSurface = petHop.toSurface;
+          if (petRig?.root) petRig.root.scale.set(1, 1, 1);
+          petHop = null;
+          audio.playChirp(null, 1.25);
+        }
+      } else {
+        // Decide waypoint: if switching between floor & raised surface, walk to edge first then hop!
+        let wpX = petTarget.x, wpZ = petTarget.z;
+        let pendingHop = null;
+        const curId = petSurface ? petSurface.id : null;
+        const desId = desiredSurf ? desiredSurf.id : null;
+        if (curId !== desId) {
+          if (petSurface) {
+            const ap = SpatialWorld.approachPointForSurface(petTarget.x, petTarget.z, petSurface, 0.24);
+            wpX = ap.topEdge.x; wpZ = ap.topEdge.z;
+            pendingHop = { toSurface: null, end: new THREE.Vector3(ap.floorEdge.x, 0, ap.floorEdge.z) };
+          } else if (desiredSurf) {
+            const ap = SpatialWorld.approachPointForSurface(petPos.x, petPos.z, desiredSurf, 0.22);
+            wpX = ap.floorEdge.x; wpZ = ap.floorEdge.z;
+            pendingHop = { toSurface: desiredSurf, end: new THREE.Vector3(ap.topEdge.x, desiredSurf.height, ap.topEdge.z) };
+          }
+        }
+
+        const dx = wpX - petPos.x;
+        const dz = wpZ - petPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.05) {
+          const maxSpd = treatActive ? 0.52 : stage.id === "baby" ? 0.28 : 0.38;
+          speed = Math.min(maxSpd, dist * 1.8);
+          let nx = petPos.x + (dx / dist) * speed * dt;
+          let nz = petPos.z + (dz / dist) * speed * dt;
+          if (petSurface) {
+            // Stay safely inside current raised surface — never walk off edges!
+            const clamped = clampInsidePolygon(nx, nz, petSurface.polygon, 0.07);
+            nx = clamped.x; nz = clamped.z;
+            petPos.y = petSurface.height;
+          } else {
+            // Floor walking: stay at y=0 and avoid cutting through known furniture footprints
+            petPos.y = 0;
+            const blockers = (state.house.surfaces || []).filter((s) => s.type !== "floor" && s.id !== desId && (s.height || 0) >= 0.25);
+            for (const b of blockers) {
+              if (pointInPolygon(nx, nz, b.polygon, 0.05)) {
+                const push = SpatialWorld.approachPointForSurface(nx, nz, b, 0.1).floorEdge;
+                nx = push.x; nz = push.z;
+              }
+            }
+          }
+          petPos.x = nx; petPos.z = nz;
+          const desiredYaw = Math.atan2(dx, dz);
+          let diff = desiredYaw - petFacing;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          petFacing += diff * Math.min(1, dt * 8);
+        } else if (pendingHop) {
+          // Trigger deliberate hop arc!
+          const start = petPos.clone();
+          const end = pendingHop.end;
+          petFacing = Math.atan2(end.x - start.x, end.z - start.z);
+          petHop = {
+            start,
+            end,
+            t: 0,
+            duration: 0.6,
+            peakY: Math.max(start.y, end.y) + 0.28,
+            toSurface: pendingHop.toSurface,
+          };
+          audio.playChirp(null, pendingHop.toSurface ? 1.35 : 0.95);
+        } else if (treatActive && curId === desId) {
+          // Ate the Star-Berry!
+          treatActive = false;
+          treatSurface = null;
+          treatGroup.visible = false;
+          petHappyTimer = 1.9;
+          state.pet.needs.hunger = clamp(state.pet.needs.hunger + 22, 0, 100);
+          state.pet.needs.energy = clamp(state.pet.needs.energy + 8, 0, 100);
+          state.pet.traits.foodie += 0.9;
+          state.pet.stats.feeds += 1;
+          boostNearestZone(state, petPos.x, petPos.z, 3, "fed");
+          audio.playChirp(null, 1.45);
+          spawnPopEmoji("🍓");
+          if (appMode !== "xr") diorama.sync(state);
+          saveState(state);
+          updateHUD();
+        }
       }
 
       // Record floor exploration tile whenever pet or user moves >= 0.35m
@@ -1256,7 +1496,19 @@ window.__LUMI__ = {
   enterHouseXR,
   enterCameraAR,
   placeHomeBaseInFront,
-  getXRDebug: () => ({ frames: xrFrames, fps: xrFps, hits: xrLastHitCount, reticle: reticle.visible, base: xrBasePlaced, errors: xrFrameErrors, mode: appMode, safe: xrSafeSession }),
+  getXRDebug: () => ({
+    frames: xrFrames, fps: xrFps, hits: xrLastHitCount, reticle: reticle.visible,
+    reticleLabel: reticleSurfaceLabel, base: xrBasePlaced,
+    floorY: spatial.floorY, floorConfirmed: spatial.floorConfirmed, floorSource: spatial.floorSource,
+    planes: spatial.planes.length, homeY: homeRoot.position.y,
+    petPos: { x: +petPos.x.toFixed(2), y: +petPos.y.toFixed(2), z: +petPos.z.toFixed(2) },
+    petSurface: petSurface ? petSurface.label : "Floor",
+    hopping: !!petHop,
+    savedSurfaces: (state.house.surfaces || []).length,
+    errors: xrFrameErrors, mode: appMode, safe: xrSafeSession,
+  }),
+  tossTreatOn: (x, z, surf) => tossTreat(new THREE.Vector3(x, 0, z), surf),
+  getSurfaces: () => state.house.surfaces || [],
   getStats: () => ({
     name: state.pet.name,
     hatched: state.pet.hatched,

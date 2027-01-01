@@ -54,14 +54,16 @@ export function recordExplorationStep(state, x, z, { isCover = false, isObstacle
 /**
  * Tag a named Room/Zone or Hiding Spot at (x, z) in Home-Base-local space.
  */
-export function tagHouseZone(state, name, x, z, kind = "room") {
+export function tagHouseZone(state, name, x, z, kind = "room", y = 0, surfaceId = null) {
   const clean = String(name || "").trim().slice(0, 24);
   if (!clean) return null;
   const zone = {
     id: "z_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     name: clean,
     x: Math.round(x * 100) / 100,
+    y: Math.round((y || 0) * 100) / 100,
     z: Math.round(z * 100) / 100,
+    surfaceId: surfaceId || null,
     kind, // "base" | "room" | "hiding"
     visits: 1,
     score: kind === "hiding" ? 6 : 4,
@@ -131,6 +133,12 @@ export function pickHidingSpot(state) {
   if (coverKeys.length > 0) {
     const pt = keyToWorld(coverKeys[Math.floor(Math.random() * coverKeys.length)]);
     return { x: pt.x, z: pt.z, label: "a sheltered nook", fromLearned: true };
+  }
+  // Check learned raised furniture surfaces (couch/table) for playful hiding/perching
+  const raised = (state.house.surfaces || []).filter((s) => s.type !== "floor" && (s.height || 0) >= 0.25);
+  if (raised.length > 0 && Math.random() < 0.55) {
+    const s = raised[Math.floor(Math.random() * raised.length)];
+    return { x: s.cx, y: s.height, z: s.cz, label: "the " + (s.label || s.type).toLowerCase(), fromLearned: true, surfaceId: s.id };
   }
   // Check any tagged room away from Home Base
   const rooms = state.house.zones.filter((z) => z.kind === "room");
@@ -286,6 +294,29 @@ export function renderMinimap(canvas, state, userLocalPos, petLocalPos, hidePetD
   for (let r = 1; r <= 3; r++) {
     ctx.beginPath();
     ctx.arc(cx, cy, (r * maxR / 3) * scale, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Draw learned spatial surfaces (floor vs raised furniture shading)
+  const surfaces = state.house.surfaces || [];
+  for (const s of surfaces) {
+    if (!s.polygon || s.polygon.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(toX(s.polygon[0].x), toY(s.polygon[0].z));
+    for (let i = 1; i < s.polygon.length; i++) ctx.lineTo(toX(s.polygon[i].x), toY(s.polygon[i].z));
+    ctx.closePath();
+    if (s.type === "floor") {
+      ctx.fillStyle = "rgba(72, 215, 255, 0.14)";
+      ctx.strokeStyle = "rgba(103, 243, 255, 0.3)";
+    } else if (s.type === "couch") {
+      ctx.fillStyle = "rgba(255, 178, 102, 0.34)";
+      ctx.strokeStyle = "rgba(255, 200, 120, 0.78)";
+    } else {
+      ctx.fillStyle = "rgba(197, 140, 255, 0.34)";
+      ctx.strokeStyle = "rgba(218, 168, 255, 0.78)";
+    }
+    ctx.lineWidth = 1.2;
+    ctx.fill();
     ctx.stroke();
   }
 
