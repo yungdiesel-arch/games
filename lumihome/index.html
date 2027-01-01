@@ -87,6 +87,22 @@
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="version-badge" aria-label="App version">v1.1.0</div>
+
+  <div id="update-banner" class="update-banner hidden">New version ready <button id="btn-update-reload" class="btn btn-primary">Reload</button></div>
+
+  <div id="ar-problem" class="sheet hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>AR ran into a problem</h2>
+        <button id="btn-problem-close" class="close-btn">✕</button>
+      </div>
+      <p id="ar-problem-text" class="note-txt"></p>
+      <button id="btn-problem-safe" class="btn btn-primary">🛟 Try Safe AR</button>
+      <button id="btn-problem-retry" class="btn btn-secondary">↻ Try AR again</button>
+      <p class="note-txt">Phone Home and Room AR Preview keep working either way. You can also turn on Safe AR in Settings ⚙️.</p>
+    </div>
+  </div>
 
   <!-- Tag Room / Hiding Spot Sheet -->
   <div id="tag-sheet" class="sheet hidden">
@@ -161,6 +177,9 @@
       <input id="import-file" type="file" accept="application/json" class="hidden" />
       <button id="btn-grow-day" class="btn btn-secondary">⏩ Preview +3 Days Growth</button>
       <button id="btn-realign-info" class="btn btn-secondary">🌀 Re-Anchor Home Base (in AR)</button>
+      <label class="toggle-row"><input id="toggle-safe-ar" type="checkbox" /> <span><strong>Safe AR</strong> — minimal AR features (hit-test + overlay only), lower resolution. Try this if AR freezes.</span></label>
+      <p id="settings-version" class="note-txt"></p>
+      <details class="debug-details"><summary>Debug log</summary><pre id="debug-log"></pre><button id="btn-copy-log" class="btn btn-secondary">Copy log</button></details>
     </div>
   </div>
 

@@ -13,6 +13,23 @@ import { PetAudio } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 
+// ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
+const APP_VERSION = "1.1.0";
+const DEBUG_KEY = "lumihome_debug_log_v1";
+const debugLines = [];
+function dbg(msg, isErr = false) {
+  const line = new Date().toLocaleTimeString([], { hour12: false }) + " " + (isErr ? "ERR " : "") + msg;
+  debugLines.push(line);
+  if (debugLines.length > 80) debugLines.shift();
+  try { localStorage.setItem(DEBUG_KEY, JSON.stringify(debugLines.slice(-40))); } catch {}
+  const el = document.getElementById("debug-log");
+  if (el) { el.textContent = debugLines.slice(-30).join("\n"); el.scrollTop = el.scrollHeight; }
+  (isErr ? console.warn : console.log)("[LumiHome] " + msg);
+}
+window.addEventListener("error", (e) => dbg("window error: " + (e.message || e.type), true));
+window.addEventListener("unhandledrejection", (e) => dbg("unhandled rejection: " + (e.reason && (e.reason.message || e.reason.name) || e.reason), true));
+
+
 const canvas = $("gl-canvas");
 const roomImg = $("room-backdrop");
 const overlayEl = $("ar-overlay");
@@ -214,57 +231,190 @@ function enterRoomPreview() {
   updateHUD();
 }
 
-async function enterHouseXR() {
+// ---------------------------------------------------------------------------
+// WebXR "Enter House AR" — v1.1.0 hardened path
+// Root cause of the v1.0 freeze: the session requested optional "depth-sensing"
+// with usagePreference cpu-optimized. On ARCore phones that grant it, three.js
+// r170 calls XRWebGLBinding depth lookup every frame, which throws
+// ("...the depth-sensing usage must be 'gpu-optimized'") when depth is CPU
+// based. three.js schedules the NEXT XR frame only after its callback returns,
+// so that exception stops the XR frame loop for good: frozen last frame.
+// Fix: never request depth-sensing, guard every per-frame step, add a watchdog.
+// ---------------------------------------------------------------------------
+let xrStarting = false;
+let xrSafeSession = false;
+let xrFrames = 0;
+let xrLastFrameAt = 0;
+let xrFrameErrors = 0;
+let xrWatchdogTimer = 0;
+let xrAutoSafeTried = false;
+let xrFailReason = "";
+let xrPrevClear = null;
+let xrLightProbe = null;
+const SAFE_AR_KEY = "lumihome_safe_ar";
+
+function safeAREnabled() {
+  try { return localStorage.getItem(SAFE_AR_KEY) === "1"; } catch { return false; }
+}
+function withTimeout(promise, ms, label) {
+  let t;
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => { t = setTimeout(() => rej(new Error(label + " timed out after " + ms + " ms")), ms); }),
+  ]).finally(() => clearTimeout(t));
+}
+function errText(e) {
+  if (!e) return "unknown error";
+  return (e.name ? e.name + ": " : "") + (e.message || String(e));
+}
+
+async function enterHouseXR(opts = {}) {
+  if (xrStarting) return;
   audio.init();
   if (!navigator.xr) {
     showToast("WebXR AR requires Android Chrome + ARCore — opening Room AR Preview");
     return enterRoomPreview();
   }
+  const safe = !!opts.safe || safeAREnabled();
+  xrStarting = true;
+  xrFailReason = "";
   try {
-    const ok = await navigator.xr.isSessionSupported("immersive-ar");
+    let ok = false;
+    try { ok = await withTimeout(navigator.xr.isSessionSupported("immersive-ar"), 6000, "AR support check"); } catch (e) { dbg(errText(e), true); }
     if (!ok) {
       showToast("This browser doesn't support WebXR AR — opening Room AR Preview");
       return enterRoomPreview();
     }
-    const baseInit = {
-      requiredFeatures: ["hit-test"],
-      optionalFeatures: ["dom-overlay", "anchors", "light-estimation", "depth-sensing"],
-      domOverlay: { root: overlayEl },
-      depthSensing: { usagePreference: ["cpu-optimized"], dataFormatPreference: ["luminance-alpha"] },
-    };
+
+    // Depth sensing is deliberately NOT requested (see note above).
+    // Safe AR: only hit-test + DOM overlay.
+    const attempts = safe
+      ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"] }]
+      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
+         { requiredFeatures: ["hit-test"] }];
+
+    let lastErr = null;
+    xrSession = null;
+    for (const init of attempts) {
+      try {
+        dbg("requestSession immersive-ar " + (safe ? "[Safe AR] " : "") + JSON.stringify(init.optionalFeatures || []));
+        xrSession = await navigator.xr.requestSession("immersive-ar", init);
+        break;
+      } catch (e) {
+        lastErr = e;
+        dbg("requestSession failed: " + errText(e), true);
+      }
+    }
+    if (!xrSession) throw lastErr || new Error("Could not start AR session");
+
+    const session = xrSession;
+    xrSafeSession = safe;
+    session.addEventListener("end", () => onXREnded(session));
+
+    // Transparent clear so the camera passthrough shows through in AR
+    if (!xrPrevClear) {
+      xrPrevClear = { color: renderer.getClearColor(new THREE.Color()).clone(), alpha: renderer.getClearAlpha() };
+    }
+    renderer.setClearColor(0x000000, 0);
+    try { renderer.xr.setFramebufferScaleFactor(safe ? 0.7 : 0.8); } catch {}
+
+    // Reference space: prefer local-floor, fall back to local (three.js default is local-floor)
+    let refType = "local-floor";
     try {
-      xrSession = await navigator.xr.requestSession("immersive-ar", baseInit);
-    } catch {
-      // Fallback if depth-sensing options rejected
-      delete baseInit.depthSensing;
-      baseInit.optionalFeatures = ["dom-overlay", "anchors", "light-estimation"];
-      xrSession = await navigator.xr.requestSession("immersive-ar", baseInit);
+      await withTimeout(session.requestReferenceSpace("local-floor"), 4000, "local-floor reference space");
+    } catch (e) {
+      refType = "local";
+      dbg("local-floor unavailable, using local: " + errText(e));
+    }
+    renderer.xr.setReferenceSpaceType(refType);
+    await withTimeout(renderer.xr.setSession(session), 10000, "Starting AR rendering");
+
+    // Hit-test source (non-fatal if it fails: placement falls back to 1 m ahead)
+    xrHitTestSource = null;
+    try {
+      const viewerSpace = await withTimeout(session.requestReferenceSpace("viewer"), 4000, "viewer space");
+      xrHitTestSource = await withTimeout(session.requestHitTestSource({ space: viewerSpace }), 5000, "hit-test");
+    } catch (e) {
+      dbg("Hit-test unavailable: " + errText(e), true);
     }
 
-    renderer.xr.setReferenceSpaceType("local");
-    await renderer.xr.setSession(xrSession);
-    const viewerSpace = await xrSession.requestReferenceSpace("viewer");
-    xrHitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+    xrLightProbe = null;
+    if (!safe && typeof session.requestLightProbe === "function") {
+      session.requestLightProbe().then((p) => { xrLightProbe = p; }).catch(() => { xrLightProbe = null; });
+    }
 
     appMode = "xr";
     xrBasePlaced = false;
     xrAnchor = null;
+    xrFrames = 0;
+    xrFrameErrors = 0;
+    xrLastFrameAt = performance.now();
     roomImg.classList.add("hidden");
+    $("camera-video")?.classList.add("hidden");
     diorama.setVisible(false);
     homeRoot.visible = false;
+    reticle.visible = false;
+    document.body.classList.add("in-xr");
     setModeButtons("mode-xr");
     updateHUD();
-
-    xrSession.addEventListener("select", onXRSelect);
-    xrSession.addEventListener("end", () => {
-      xrSession = null; xrHitTestSource = null; xrAnchor = null;
-      enterPhoneHome();
-    });
-  } catch {
-    showToast("Could not start WebXR AR — opening Room AR Preview");
-    enterRoomPreview();
+    dbg("AR session started (" + refType + (safe ? ", Safe AR" : "") + ", features: " + ((session.enabledFeatures || []).join(",") || "n/a") + ")");
+    startXRWatchdog(session);
+    session.addEventListener("select", onXRSelect);
+  } catch (e) {
+    dbg("Could not start AR: " + errText(e), true);
+    if (xrSession) { try { xrSession.end(); } catch {} }
+    xrSession = null;
+    showARProblem("Could not start AR. " + errText(e));
+  } finally {
+    xrStarting = false;
   }
 }
+
+function onXREnded(session) {
+  if (xrSession && xrSession !== session) return; // stale session
+  clearTimeout(xrWatchdogTimer);
+  xrSession = null; xrHitTestSource = null; xrAnchor = null; xrLightProbe = null;
+  document.body.classList.remove("in-xr");
+  if (xrPrevClear) { renderer.setClearColor(xrPrevClear.color, xrPrevClear.alpha); xrPrevClear = null; }
+  try { renderer.xr.setFramebufferScaleFactor(1); } catch {}
+  dbg("AR session ended" + (xrFailReason ? " (watchdog: " + xrFailReason + ")" : ""));
+  enterPhoneHome();
+  if (xrFailReason) {
+    const reason = xrFailReason;
+    xrFailReason = "";
+    showARProblem(reason);
+  }
+}
+
+function startXRWatchdog(session) {
+  clearTimeout(xrWatchdogTimer);
+  const startedAt = performance.now();
+  const tick = () => {
+    if (xrSession !== session || appMode !== "xr") return;
+    const now = performance.now();
+    const stalledStart = xrFrames === 0 && now - startedAt > 2500;
+    const stalledLater = xrFrames > 0 && now - xrLastFrameAt > 2500;
+    if (stalledStart || stalledLater || xrFrameErrors >= 30) {
+      const why = stalledStart
+        ? "AR started but no frame was drawn within 2.5 s."
+        : stalledLater ? "AR frames stopped updating." : "AR hit repeated errors.";
+      xrFailReason = why + (debugLines.filter((l) => l.includes("ERR")).slice(-2).join(" | ") || "");
+      dbg("Watchdog: " + xrFailReason, true);
+      session.end().catch(() => {});
+      return;
+    }
+    xrWatchdogTimer = setTimeout(tick, 700);
+  };
+  xrWatchdogTimer = setTimeout(tick, 2600);
+}
+
+function showARProblem(reason) {
+  $("ar-problem-text").textContent = reason || "AR stopped unexpectedly.";
+  $("ar-problem").classList.remove("hidden");
+}
+function hideARProblem() { $("ar-problem").classList.add("hidden"); }
 
 function stopXR() {
   if (xrSession) { xrSession.end().catch(() => {}); xrSession = null; }
@@ -278,6 +428,25 @@ function setModeButtons(activeId) {
 
 function onXRSelect() {
   if (!xrBasePlaced) {
+    if (!reticle.visible && !xrHitTestSource) {
+      // No hit-test available: place Home Base ~1 m ahead of the phone, on the floor
+      const cp = new THREE.Vector3();
+      const fwd = new THREE.Vector3();
+      camera.getWorldPosition(cp);
+      camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
+      fwd.normalize();
+      homeRoot.position.set(cp.x + fwd.x * 1.0, Math.max(0, cp.y - 1.2), cp.z + fwd.z * 1.0);
+      homeRoot.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+      homeRoot.visible = true;
+      xrBasePlaced = true;
+      state.house.homeBaseAnchored = true;
+      showToast("Home Base placed in front of you");
+      saveState(state);
+      updateHUD();
+      return;
+    }
     if (!reticle.visible) return;
     homeRoot.position.setFromMatrixPosition(reticle.matrix);
     // Align yaw horizontally toward camera so saved house map aligns consistently!
@@ -648,6 +817,25 @@ let saveTimer = 0;
 let minimapTimer = 0;
 
 renderer.setAnimationLoop((now, frame) => {
+  try {
+  tickFrame(now, frame);
+  } catch (e) {
+    onFrameError(e, !!frame);
+  }
+});
+
+function onFrameError(e, inXR) {
+  const msg = errText(e);
+  if (msg !== onFrameError.last || performance.now() - (onFrameError.at || 0) > 2000) {
+    dbg("frame error" + (inXR ? " (AR)" : "") + ": " + msg + (e && e.stack ? " @ " + String(e.stack).split("\n")[1] : ""), true);
+    onFrameError.last = msg; onFrameError.at = performance.now();
+  }
+  if (inXR) xrFrameErrors++;
+  try { renderer.render(scene, camera); } catch {}
+}
+
+function tickFrame(now, frame) {
+  if (frame && appMode === "xr") { xrFrames++; xrLastFrameAt = performance.now(); if (xrFrameErrors > 0 && xrFrames % 30 === 0) xrFrameErrors--; }
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   const t = now * 0.001;
@@ -673,25 +861,7 @@ renderer.setAnimationLoop((now, frame) => {
       if (ap) homeRoot.position.setFromMatrixPosition(new THREE.Matrix4().fromArray(ap.transform.matrix));
     }
 
-    // Optional WebXR Depth API obstacle / sheltered cover sensing
-    depthCoverCooldown -= dt;
-    if (xrBasePlaced && depthCoverCooldown <= 0 && typeof frame.getDepthInformation === "function") {
-      try {
-        const viewerPose = frame.getViewerPose(refSpace);
-        const view = viewerPose?.views?.[0];
-        if (view) {
-          const depthInfo = frame.getDepthInformation(view);
-          if (depthInfo && typeof depthInfo.getDepthInMeters === "function") {
-            const dMeters = depthInfo.getDepthInMeters(0.5, 0.5);
-            if (dMeters > 0.25 && dMeters < 0.95) {
-              const cLoc = getCameraLocalPos();
-              recordExplorationStep(state, cLoc.x, cLoc.z, { isCover: true, isObstacle: true });
-              depthCoverCooldown = 2.0;
-            }
-          }
-        }
-      } catch {}
-    }
+    // Depth sensing disabled in v1.1.0 (three.js r170 crashes the XR loop when CPU depth is granted).
   } else {
     // Smooth Orbit Camera for Phone Home & Room AR Preview
     const focusX = homeRoot.position.x + (state.pet.hatched ? petPos.x * 0.65 : 0);
@@ -702,6 +872,17 @@ renderer.setAnimationLoop((now, frame) => {
       focusZ + Math.cos(orbitYaw) * Math.cos(orbitPitch) * orbitDist
     );
     camera.lookAt(focusX, homeRoot.position.y + 0.12, focusZ);
+  }
+
+  if (appMode === "xr" && frame && xrLightProbe && !xrSafeSession && xrFrames % 15 === 0) {
+    try {
+      const est = frame.getLightEstimate(xrLightProbe);
+      const li = est && est.primaryLightIntensity;
+      if (li) {
+        const lum = Math.max(0.35, Math.min(2.2, (li.x + li.y + li.z) / 3));
+        dirLight.intensity += (lum - dirLight.intensity) * 0.3;
+      }
+    } catch { xrLightProbe = null; }
   }
 
   // Update spatial audio listener
@@ -848,12 +1029,52 @@ renderer.setAnimationLoop((now, frame) => {
   }
 
   renderer.render(scene, camera);
-});
-
-// Register offline PWA Service Worker
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
+
+// Register offline PWA Service Worker + reload prompt when a new build arrives
+let swRefreshing = false;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swRefreshing) return;
+    swRefreshing = true;
+    if (appMode === "xr") { $("update-banner").classList.remove("hidden"); swRefreshing = false; return; }
+    window.location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    check();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    reg.addEventListener("updatefound", () => {
+      const nw = reg.installing;
+      nw && nw.addEventListener("statechange", () => {
+        if (nw.state === "installed" && navigator.serviceWorker.controller) $("update-banner").classList.remove("hidden");
+      });
+    });
+  }).catch(() => {});
+}
+
+// ---- v1.1.0 UI: version badge, Safe AR toggle, debug log, problem sheet, update banner
+$("version-badge").textContent = "v" + APP_VERSION;
+$("settings-version").textContent = "LumiHome v" + APP_VERSION;
+$("toggle-safe-ar").checked = safeAREnabled();
+$("toggle-safe-ar").addEventListener("change", (e) => {
+  try { localStorage.setItem(SAFE_AR_KEY, e.target.checked ? "1" : "0"); } catch {}
+  showToast(e.target.checked ? "Safe AR on: minimal AR features" : "Safe AR off");
+});
+$("btn-problem-safe").addEventListener("click", () => { hideARProblem(); enterHouseXR({ safe: true }); });
+$("btn-problem-retry").addEventListener("click", () => { hideARProblem(); enterHouseXR(); });
+$("btn-problem-close").addEventListener("click", hideARProblem);
+$("btn-update-reload").addEventListener("click", () => window.location.reload());
+$("btn-copy-log").addEventListener("click", async () => {
+  const txt = "LumiHome v" + APP_VERSION + "\n" + navigator.userAgent + "\n" + debugLines.join("\n");
+  try { await navigator.clipboard.writeText(txt); showToast("Debug log copied"); } catch { showToast("Copy failed"); }
+});
+try {
+  const prev = JSON.parse(localStorage.getItem(DEBUG_KEY) || "[]");
+  if (prev.length) debugLines.push(...prev.map((l) => "(prev) " + l).slice(-15));
+} catch {}
+dbg("LumiHome v" + APP_VERSION + " loaded");
+
 
 // Clean demo/test hook for Playwright verification & media capture
 window.__LUMI__ = {
@@ -876,6 +1097,9 @@ window.__LUMI__ = {
     saveState(state);
     updateHUD();
   },
+  version: APP_VERSION,
+  enterHouseXR,
+  getXRDebug: () => ({ frames: xrFrames, errors: xrFrameErrors, mode: appMode, safe: xrSafeSession }),
   getStats: () => ({
     name: state.pet.name,
     hatched: state.pet.hatched,
