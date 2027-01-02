@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=1.5.0" />
+  <link rel="stylesheet" href="./style.css?v=2.0.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -23,23 +23,30 @@
 
   <!-- Main Interactive Overlay (WebXR DOM Overlay root: keep all AR-visible HUD, badges, diagnostics & sheets inside!) -->
   <div id="ar-overlay">
+    <canvas id="scan-boxes-canvas" class="scan-boxes-canvas"></canvas>
     <div id="ar-labels" class="ar-labels"></div>
+    <div id="guide-arrow" class="guide-arrow hidden">
+      <span id="guide-arrow-ico" class="guide-arrow-ico">⬆️</span>
+      <div class="guide-arrow-txt"><strong id="guide-target-lbl">Couch</strong><span id="guide-dist">1.4 m away · Follow Lumi</span></div>
+      <button id="btn-guide-stop" class="scan-done-btn">Done</button>
+    </div>
     <header class="hud-top">
       <div class="top-left">
         <div id="btn-profile" class="pet-badge" role="button" tabindex="0">
           <div class="pet-badge-row">
             <span id="hud-name" class="pet-name">Lumi</span>
             <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v1.5.0</span>
+            <span id="version-badge" class="ver-pill" aria-label="App version">v2.0.0</span>
           </div>
           <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
         </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.5.0 · XR init…</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.0.0 · XR init…</div>
       </div>
 
       <div class="top-right">
         <div class="icon-row">
           <button id="btn-audio" class="icon-btn" title="Sound" aria-label="Toggle Sound">🔊</button>
+          <button id="btn-my-home" class="icon-btn" title="My Home Inventory" aria-label="My Home">🏠</button>
           <button id="btn-journal" class="icon-btn" title="Memories Journal" aria-label="Journal">📖</button>
           <button id="btn-settings" class="icon-btn" title="Backup & Info" aria-label="Settings">⚙️</button>
         </div>
@@ -59,9 +66,9 @@
       </div>
       <div id="scan-coach" class="scan-coach hidden">
         <div class="scan-head"><span id="scan-step-txt">🧭 1/4 · Sweep slowly over the floor…</span><button id="btn-scan-done" class="scan-done-btn">Done</button></div>
-        <div id="scan-counts" class="scan-counts">Found: 0 floor · 0 couch · 0 table · 0 chair</div>
+        <div id="scan-counts" class="scan-counts">0 objects · 0 rooms</div>
         <div class="coach-track"><div id="scan-bar" class="coach-fill" style="width:5%"></div></div>
-        <div class="scan-tip">Tip: textured surfaces &amp; good light scan fastest</div>
+        <div id="scan-tip" class="scan-tip">Pan slowly across furniture, walls &amp; doorways · People are never saved</div>
       </div>
       <div id="xr-place-bar" class="xr-place-bar hidden">
         <button id="btn-place-here" class="btn btn-primary btn-compact">📍 Place Here</button>
@@ -72,7 +79,8 @@
     <footer class="hud-bottom">
       <!-- Always-visible AR controls in House AR & Cam AR -->
       <div id="ar-tools-bar" class="ar-tools-bar hidden">
-        <button id="btn-scan-room" class="tool-chip">🧭 Scan Room</button>
+        <button id="btn-scan-room" class="tool-chip">🔍 Scan Home</button>
+        <button id="btn-my-home-ar" class="tool-chip">🏠 My Home</button>
         <button id="btn-move-portal" class="tool-chip">📍 Move Portal</button>
         <button id="btn-rescan-room" class="tool-chip">🔄 Rescan</button>
         <button id="btn-reset-map" class="tool-chip">♻️ Reset Map</button>
@@ -183,7 +191,8 @@
           <input id="edit-label-input" class="text-input" placeholder="Rename object…" maxlength="24" />
           <button id="btn-edit-label-save" class="btn btn-primary">✓ Confirm</button>
         </div>
-        <button id="btn-edit-label-hop" class="btn btn-primary">🐾 Go Here / Hop Up</button>
+        <button id="btn-show-me-label" class="btn btn-primary">🧭 Show Me (Follow Lumi)</button>
+        <button id="btn-edit-label-hop" class="btn btn-secondary">🐾 Go Here / Hop Up</button>
         <button id="btn-edit-label-delete" class="btn btn-secondary">🗑️ Delete Label</button>
       </div>
     </div>
@@ -251,6 +260,20 @@
     </div>
 
     <!-- Reset House Map Confirmation Sheet -->
+    <div id="home-inventory-sheet" class="sheet hidden">
+      <div class="sheet-panel inv-panel">
+        <div class="sheet-head">
+          <h2>🏠 My Home Inventory</h2>
+          <button id="btn-inv-close" class="close-btn">✕</button>
+        </div>
+        <div class="inv-summary" id="inv-summary">0 objects · 0 rooms remembered</div>
+        <input id="inv-search" class="inv-search" type="search" placeholder="Search couch, lamp, kitchen…" autocomplete="off" />
+        <div id="inv-graph" class="inv-graph hidden"></div>
+        <div id="inv-list" class="inv-list"></div>
+        <p class="note-txt" style="margin-top:8px;font-size:11px;opacity:.78;">🔒 Privacy: People are detected live only — never saved as furniture or thumbnails.</p>
+      </div>
+    </div>
+
     <div id="reset-map-sheet" class="sheet hidden">
       <div class="sheet-panel">
         <div class="sheet-head">
@@ -285,6 +308,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=1.5.0"></script>
+  <script type="module" src="./app.js?v=2.0.0"></script>
 </body>
 </html>

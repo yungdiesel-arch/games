@@ -11,7 +11,10 @@ const _hit = new THREE.Vector3();
 export const OBJECT_ICONS = {
   floor: "⬜", wall: "🧱", doorway: "🚪", couch: "🛋️", table: "🪵",
   chair: "🪑", bed: "🛏️", tv: "📺", counter: "🍽️", stairs: "🪜",
-  rug: "🧶", plant: "🪴", custom: "🏷️",
+  rug: "🧶", plant: "🪴", photo: "🖼️", window: "🪟", lamp: "💡",
+  shelf: "📚", cabinet: "🗄️", mirror: "🪞", clock: "🕒", book: "📖",
+  kitchen: "🍳", bath: "🛁", laptop: "💻", pillow: "🛋️", fireplace: "🔥",
+  person: "👤", pet: "🐾", custom: "🏷️",
 };
 
 export function iconForType(type) {
@@ -635,57 +638,76 @@ export class SpatialWorld {
   }
 
   static upsertObject(state, det) {
+    // Privacy: NEVER store Person as permanent furniture
+    if (det.isPerson || det.type === "person") return { obj: null, isNew: false };
     if (!Array.isArray(state.house.objects)) state.house.objects = [];
     const objs = state.house.objects;
     const isManual = det.source === "manual";
     const x = Math.round((det.x || 0) * 100) / 100;
     const y = Math.round((det.y || 0) * 100) / 100;
     const z = Math.round((det.z || 0) * 100) / 100;
+    const now = Date.now();
     const room = det.room || SpatialWorld.roomAt(state, x, z) || "";
 
+    // Class-aware 3D dedup radius: larger for couches/beds/tables so same piece isn't double-counted
+    const bigTypes = new Set(["couch", "bed", "table", "counter", "cabinet", "stairs"]);
+    const dedupR = bigTypes.has(det.type) ? 0.85 : 0.52;
+
+    // If auto, never overwrite a nearby manual object — instead update lastSeen/sightings & keep user's name!
     if (!isManual) {
-      const manualNearby = objs.find((o) => o.source === "manual" && Math.hypot(o.x - x, o.z - z) < 0.65);
-      if (manualNearby) return { obj: manualNearby, isNew: false };
+      const manualNearby = objs.find((o) => o.source === "manual" && Math.hypot(o.x - x, o.z - z) < dedupR);
+      if (manualNearby) {
+        manualNearby.lastSeen = now;
+        manualNearby.sightings = (manualNearby.sightings || 1) + 1;
+        return { obj: manualNearby, isNew: false };
+      }
     }
 
-    // Merge ML label onto any height-band surface object at the same spot (even if type refined e.g. couch -> chair)
     let match = objs.find((o) =>
-      (o.type === det.type && Math.hypot(o.x - x, o.z - z) < 0.65) ||
-      (isManual && o.source === "auto" && Math.hypot(o.x - x, o.z - z) < 0.55) ||
+      (o.type === det.type && Math.hypot(o.x - x, o.z - z) < dedupR) ||
+      (o.label && det.label && o.label.toLowerCase() === det.label.toLowerCase() && Math.hypot(o.x - x, o.z - z) < dedupR) ||
+      (isManual && o.source === "auto" && Math.hypot(o.x - x, o.z - z) < 0.6) ||
       (!isManual && det.fromML && o.source === "auto" && Math.hypot(o.x - x, o.z - z) < 0.55)
     );
 
     if (match) {
       if (isManual) {
         Object.assign(match, {
-          type: det.type, label: det.label || match.label, source: "manual",
+          type: det.type, label: det.label || match.label, source: "manual", manualName: true,
           confidence: 1.0, x, y, z,
           width: det.width || match.width || 0.7,
           depth: det.depth || match.depth || 0.5,
           height: det.height || match.height || 0.5,
           yaw: det.yaw != null ? det.yaw : (match.yaw || 0),
           room: room || match.room || "",
-          lastSeen: Date.now(),
+          lastSeen: now,
+          sightings: (match.sightings || 1) + 1,
         });
       } else {
-        const w = Math.min(0.35, 1 / ((match.hits || 1) + 1));
+        // Multi-viewpoint 3D ray fusion: weighted average across sightings from different camera viewpoints
+        const n = (match.sightings || match.hits || 1) + 1;
+        const w = Math.min(0.4, 1 / n);
         match.x = Math.round((match.x * (1 - w) + x * w) * 100) / 100;
         match.y = Math.round((match.y * (1 - w) + y * w) * 100) / 100;
         match.z = Math.round((match.z * (1 - w) + z * w) * 100) / 100;
-        if (det.fromML) { match.type = det.type; match.label = det.label; }
+        if (det.width) match.width = Math.round(((match.width || det.width) * (1 - w) + det.width * w) * 100) / 100;
+        if (det.fromML && !match.manualName) { match.type = det.type; match.label = det.label; }
         match.confidence = Math.round(Math.max(match.confidence || 0.5, det.confidence || 0.5) * 100) / 100;
         match.hits = (match.hits || 1) + 1;
-        match.lastSeen = Date.now();
+        match.sightings = n;
+        match.lastSeen = now;
         if (room && !match.room) match.room = room;
       }
+      SpatialWorld.inferRoomsAndGraph(state);
       return { obj: match, isNew: false };
     }
 
     const obj = {
-      id: "obj_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      id: "obj_" + now.toString(36) + Math.random().toString(36).slice(2, 5),
       type: det.type || "custom",
       label: det.label || "Object",
       source: isManual ? "manual" : "auto",
+      manualName: isManual,
       confidence: isManual ? 1.0 : Math.round((det.confidence || 0.6) * 100) / 100,
       x, y, z,
       width: det.width || (det.type === "couch" || det.type === "bed" ? 1.3 : det.type === "table" ? 1.0 : 0.55),
@@ -694,17 +716,97 @@ export class SpatialWorld {
       yaw: det.yaw || 0,
       room,
       hits: 1,
-      lastSeen: Date.now(),
+      sightings: 1,
+      firstSeen: now,
+      lastSeen: now,
+      hasThumb: false,
     };
     objs.push(obj);
-    if (objs.length > 36) {
+    if (objs.length > 60) {
       const autoIdx = objs.findIndex((o) => o.source === "auto");
       if (autoIdx >= 0) objs.splice(autoIdx, 1);
     }
 
-    const where = room ? " in " + room : "";
+    SpatialWorld.inferRoomsAndGraph(state);
+    const finalRoom = obj.room || SpatialWorld.roomAt(state, obj.x, obj.z) || "";
+    if (finalRoom) obj.room = finalRoom;
+    const where = finalRoom ? " in " + finalRoom : "";
     addJournal(state, iconForType(obj.type), `Discovered ${obj.label}${where}!`);
     return { obj, isNew: true };
+  }
+
+  /**
+   * Auto-classify room types (Kitchen, Bedroom, Living Room, Bathroom, Office, Hallway)
+   * from object semantics + parallel-wall corridor geometry, and connect rooms via Doorways!
+   */
+  static inferRoomsAndGraph(state) {
+    if (!Array.isArray(state.house.rooms)) state.house.rooms = [];
+    const objs = state.house.objects || [];
+    const walls = state.house.walls || [];
+
+    const rules = [
+      { room: "Kitchen", match: (o) => o.type === "kitchen" || /fridge|refrigerator|oven|microwave|sink|dishwasher|stove/i.test(o.label) },
+      { room: "Bedroom", match: (o) => o.type === "bed" || /bed|nightstand|wardrobe/i.test(o.label) },
+      { room: "Living Room", match: (o) => o.type === "couch" || o.type === "tv" || /couch|sofa|television|fireplace|coffee table/i.test(o.label) },
+      { room: "Bathroom", match: (o) => o.type === "bath" || /toilet|bathtub|shower/i.test(o.label) },
+      { room: "Office", match: (o) => o.type === "laptop" || /desk|monitor|bookcase/i.test(o.label) },
+    ];
+
+    for (const rule of rules) {
+      const hits = objs.filter(rule.match);
+      if (!hits.length) continue;
+      let sx = 0, sz = 0;
+      for (const h of hits) { sx += h.x; sz += h.z; }
+      const cx = Math.round((sx / hits.length) * 100) / 100;
+      const cz = Math.round((sz / hits.length) * 100) / 100;
+      let rm = state.house.rooms.find((r) => r.name.toLowerCase() === rule.room.toLowerCase());
+      if (!rm) {
+        rm = { id: "rm_" + rule.room.toLowerCase().replace(/\s+/g, "_"), name: rule.room, cx, cz, radius: 2.0, auto: true };
+        state.house.rooms.push(rm);
+      } else if (rm.auto) {
+        rm.cx = cx; rm.cz = cz;
+      }
+      for (const h of hits) { if (!h.room) h.room = rm.name; }
+    }
+
+    // Hallway heuristic: two roughly parallel walls 0.8m–1.8m apart and >= 1.6m long
+    for (let i = 0; i < walls.length; i++) {
+      const a = walls[i];
+      const lenA = Math.hypot(a.x2 - a.x1, a.z2 - a.z1);
+      if (lenA < 1.5) continue;
+      const ax = (a.x2 - a.x1) / lenA, az = (a.z2 - a.z1) / lenA;
+      const amx = (a.x1 + a.x2) * 0.5, amz = (a.z1 + a.z2) * 0.5;
+      for (let j = i + 1; j < walls.length; j++) {
+        const b = walls[j];
+        const lenB = Math.hypot(b.x2 - b.x1, b.z2 - b.z1);
+        if (lenB < 1.5) continue;
+        const bx = (b.x2 - b.x1) / lenB, bz = (b.z2 - b.z1) / lenB;
+        if (Math.abs(ax * bx + az * bz) < 0.85) continue; // not parallel
+        const bmx = (b.x1 + b.x2) * 0.5, bmz = (b.z1 + b.z2) * 0.5;
+        // Perpendicular distance between the two parallel walls
+        const perp = Math.abs((bmx - amx) * (-az) + (bmz - amz) * ax);
+        if (perp >= 0.75 && perp <= 1.85) {
+          const hx = Math.round(((amx + bmx) * 0.5) * 100) / 100;
+          const hz = Math.round(((amz + bmz) * 0.5) * 100) / 100;
+          if (!state.house.rooms.some((r) => r.name === "Hallway")) {
+            state.house.rooms.push({ id: "rm_hallway", name: "Hallway", cx: hx, cz: hz, radius: 1.5, auto: true });
+          }
+        }
+      }
+    }
+
+    // Build room graph connected by Doorways
+    const doors = objs.filter((o) => o.type === "doorway");
+    const graph = [];
+    for (const d of doors) {
+      const sorted = state.house.rooms
+        .map((r) => ({ name: r.name, dist: Math.hypot(r.cx - d.x, r.cz - d.z) }))
+        .sort((a, b) => a.dist - b.dist);
+      if (sorted.length >= 2) {
+        graph.push({ from: sorted[0].name, to: sorted[1].name, doorwayId: d.id, label: d.label });
+      }
+    }
+    state.house.roomGraph = graph;
   }
 
   static assignRoom(state, name, x, z, radius = 1.6) {

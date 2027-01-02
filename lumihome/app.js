@@ -12,11 +12,12 @@ import {
 import { PetAudio } from "./audio.js";
 import { SpatialWorld, pointInPolygon, clampInsidePolygon, iconForType } from "./spatial.js";
 import { RoomObjectDetector } from "./detector.js";
+import { saveThumb, getAllThumbs, deleteThumb, clearThumbs } from "./thumbdb.js";
 
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "2.0.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -133,6 +134,8 @@ const detector = new RoomObjectDetector();
 let showARLabels = true;
 let pendingLabel = null; // { cat, label, step, firstPt }
 let editingObjId = null;
+let guideTargetObjId = null;
+let lastPersonWaveAt = 0;
 let arLabelsAt = 0;
 let petActivity = "";
 const _projV = new THREE.Vector3();
@@ -644,34 +647,83 @@ function updateSurfacePill(type, label) {
   pill.className = "surface-pill" + (type === "couch" ? " surf-couch" : type === "table" ? " surf-table" : "");
 }
 
-function liftDetectionsTo3D(dets) {
+function pingNewFind() {
+  try { navigator.vibrate?.(28); } catch {}
+  try { if (audio && typeof audio.playChirp === "function") audio.playChirp(); } catch {}
+}
+
+function liftDetectionsTo3D(dets, srcCanvas = null) {
   if (!dets || !dets.length) return 0;
   let added = 0;
+  const now = performance.now();
+
   for (const d of dets) {
-    ndc.x = d.nx * 2 - 1;
-    ndc.y = -(d.bottomNy * 2 - 1);
-    raycaster.setFromCamera(ndc, camera);
-    const hit = appMode === "xr" ? spatial.raycastWorld(raycaster.ray, homeRoot) : null;
-    let lx = 0, ly = 0, lz = 0;
-    if (hit) {
-      lx = clamp(hit.localPoint.x, -3.5, 3.5);
-      ly = hit.height || 0;
-      lz = clamp(hit.localPoint.z, -3.5, 3.5);
-    } else {
-      // Approximate floor projection for Cam AR
-      floorPlane.constant = -homeRoot.position.y;
-      const pt = new THREE.Vector3();
-      if (!raycaster.ray.intersectPlane(floorPlane, pt)) continue;
-      const lp = homeRoot.worldToLocal(pt);
-      lx = clamp(lp.x, -2.5, 2.5); lz = clamp(lp.z, -2.5, 2.5); ly = 0;
+    // Privacy: People are transient live labels only — NEVER stored as furniture or thumbnails
+    if (d.isPerson || d.type === "person") {
+      if (now - lastPersonWaveAt > 12000 && state.pet.hatched) {
+        lastPersonWaveAt = now;
+        if (petRig && typeof petRig.triggerHappy === "function") petRig.triggerHappy();
+        showToast("👋 " + state.pet.name + " waved at you!");
+      }
+      continue;
     }
+
+    // Multi-point box sampling (bottom-center, center, mid-left/right) with outlier rejection
+    const samplePts = [
+      [d.nx, d.bottomNy],
+      [d.nx, d.ny],
+      [clamp(d.nx - (d.bw || 0.1) * 0.25, 0.05, 0.95), d.bottomNy],
+      [clamp(d.nx + (d.bw || 0.1) * 0.25, 0.05, 0.95), d.bottomNy],
+    ];
+    const hits = [];
+    for (const [sx, sy] of samplePts) {
+      ndc.x = sx * 2 - 1;
+      ndc.y = -(sy * 2 - 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = appMode === "xr" ? spatial.raycastWorld(raycaster.ray, homeRoot) : null;
+      if (hit) {
+        hits.push({ x: clamp(hit.localPoint.x, -4.0, 4.0), y: hit.height || 0, z: clamp(hit.localPoint.z, -4.0, 4.0) });
+      } else {
+        floorPlane.constant = -homeRoot.position.y;
+        const pt = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(floorPlane, pt)) {
+          const lp = homeRoot.worldToLocal(pt);
+          hits.push({ x: clamp(lp.x, -3.0, 3.0), y: 0, z: clamp(lp.z, -3.0, 3.0) });
+        }
+      }
+    }
+    if (!hits.length) continue;
+
+    // Median + outlier rejection (> 0.65m from median)
+    const xs = hits.map((h) => h.x).sort((a, b) => a - b);
+    const zs = hits.map((h) => h.z).sort((a, b) => a - b);
+    const mx = xs[Math.floor(xs.length / 2)], mz = zs[Math.floor(zs.length / 2)];
+    const inliers = hits.filter((h) => Math.hypot(h.x - mx, h.z - mz) <= 0.65);
+    const use = inliers.length ? inliers : hits;
+    const lx = use.reduce((s, h) => s + h.x, 0) / use.length;
+    const ly = use.reduce((s, h) => s + h.y, 0) / use.length;
+    const lz = use.reduce((s, h) => s + h.z, 0) / use.length;
+
+    const estW = clamp((d.bw || 0.25) * 2.4, 0.3, 2.2);
     const res = SpatialWorld.upsertObject(state, {
       type: d.type, label: d.label, source: "auto", fromML: true, confidence: d.confidence,
-      x: lx, y: ly, z: lz,
+      x: lx, y: ly, z: lz, width: estW,
     });
-    if (res.isNew) {
+    if (res.obj && srcCanvas && !res.obj.hasThumb) {
+      const thumb = detector.cropThumbnail(d, srcCanvas);
+      if (thumb) {
+        res.obj.hasThumb = true;
+        saveThumb(res.obj.id, thumb, false).catch(() => {});
+      }
+    }
+    if (res.isNew && res.obj) {
       added++;
-      showToast(iconForType(d.type) + " Auto-detected " + d.label + " (" + Math.round(d.confidence * 100) + "%)");
+      pingNewFind();
+      showToast((d.icon || iconForType(d.type)) + " Found " + res.obj.label + " (" + Math.round(d.confidence * 100) + "%)");
+      // Lumi reaction: sniff at newly discovered object!
+      if (state.pet.hatched && !guideTargetObjId && !petHop) {
+        petTarget.set(clamp(res.obj.x, -2.5, 2.5), 0, clamp(res.obj.z, -2.5, 2.5));
+      }
     }
   }
   if (added > 0) {
@@ -680,6 +732,117 @@ function liftDetectionsTo3D(dets) {
     updateHUD();
   }
   return added;
+}
+
+async function openHomeInventory(filterStr = "") {
+  const sheet = $("home-inventory-sheet");
+  if (!sheet) return;
+  sheet.classList.remove("hidden");
+  SpatialWorld.inferRoomsAndGraph(state);
+  const objs = state.house.objects || [];
+  const rooms = state.house.rooms || [];
+  const graph = state.house.roomGraph || [];
+  const q = (filterStr || $("inv-search")?.value || "").trim().toLowerCase();
+
+  $("inv-summary").textContent = objs.length + " objects · " + rooms.length + " rooms remembered";
+  const graphEl = $("inv-graph");
+  if (graphEl) {
+    if (graph.length) {
+      graphEl.textContent = "🚪 Connected rooms: " + graph.map((g) => g.from + " ↔ " + g.to).join(" · ");
+      graphEl.classList.remove("hidden");
+    } else {
+      graphEl.classList.add("hidden");
+    }
+  }
+
+  const thumbs = await getAllThumbs().catch(() => ({}));
+  const filtered = objs.filter((o) => !q || (o.label || "").toLowerCase().includes(q) || (o.room || "").toLowerCase().includes(q) || (o.type || "").toLowerCase().includes(q));
+  const listEl = $("inv-list");
+  if (!filtered.length) {
+    listEl.innerHTML = '<p class="note-txt">' + (objs.length ? "No matching objects." : "No objects scanned yet. Tap 🔍 Scan Home in AR to map your rooms!") + "</p>";
+    return;
+  }
+
+  const grouped = new Map();
+  for (const o of filtered) {
+    const r = o.room || "Unassigned";
+    if (!grouped.has(r)) grouped.set(r, []);
+    grouped.get(r).push(o);
+  }
+
+  listEl.innerHTML = "";
+  for (const [roomName, items] of grouped.entries()) {
+    const h = document.createElement("div");
+    h.className = "inv-room-head";
+    h.textContent = "📍 " + roomName + " (" + items.length + ")";
+    listEl.appendChild(h);
+
+    for (const o of items) {
+      const card = document.createElement("div");
+      card.className = "inv-card";
+      const thumbUrl = thumbs[o.id];
+      const thumbHtml = thumbUrl
+        ? '<img class="inv-thumb" src="' + thumbUrl + '" alt="" />'
+        : '<div class="inv-thumb">' + iconForType(o.type) + "</div>";
+      const conf = o.source === "manual" ? "Manual ✓" : Math.round((o.confidence || 0.6) * 100) + "%";
+      const seen = (o.sightings || o.hits || 1) + "× seen";
+      card.innerHTML = thumbHtml +
+        '<div class="inv-meta"><div class="inv-name">' + iconForType(o.type) + " " + o.label + '</div><div class="inv-sub">' + conf + " · " + seen + " · (" + o.x.toFixed(1) + "m, " + o.z.toFixed(1) + "m)</div></div>" +
+        '<div class="inv-actions"><button class="inv-btn primary" data-act="show">🧭 Show</button><button class="inv-btn" data-act="edit">✏️</button><button class="inv-btn" data-act="del">🗑️</button></div>';
+      card.querySelector('[data-act="show"]').addEventListener("click", () => {
+        sheet.classList.add("hidden");
+        startGuideTo(o.id);
+      });
+      card.querySelector('[data-act="edit"]').addEventListener("click", () => {
+        sheet.classList.add("hidden");
+        openEditLabelSheet(o.id);
+      });
+      card.querySelector('[data-act="del"]').addEventListener("click", async () => {
+        state.house.objects = (state.house.objects || []).filter((x) => x.id !== o.id);
+        await deleteThumb(o.id).catch(() => {});
+        diorama.sync(state); saveState(state); updateFloatingLabels(); updateHUD();
+        openHomeInventory();
+      });
+      listEl.appendChild(card);
+    }
+  }
+}
+
+function startGuideTo(objId) {
+  const obj = (state.house.objects || []).find((o) => o.id === objId);
+  if (!obj) return;
+  guideTargetObjId = objId;
+  $("guide-target-lbl").textContent = iconForType(obj.type) + " " + obj.label + (obj.room ? " (" + obj.room + ")" : "");
+  $("guide-arrow")?.classList.remove("hidden");
+  hopToObject(objId);
+}
+
+function stopGuide() {
+  guideTargetObjId = null;
+  $("guide-arrow")?.classList.add("hidden");
+}
+
+function updateGuideArrow() {
+  const el = $("guide-arrow");
+  if (!el || !guideTargetObjId) return;
+  const obj = (state.house.objects || []).find((o) => o.id === guideTargetObjId);
+  if (!obj) { stopGuide(); return; }
+  const targetW = new THREE.Vector3(obj.x, obj.y || 0, obj.z);
+  homeRoot.localToWorld(targetW);
+  const camW = new THREE.Vector3(), fwd = new THREE.Vector3();
+  camera.getWorldPosition(camW);
+  camera.getWorldDirection(fwd);
+  const toT = targetW.clone().sub(camW);
+  const dist = Math.hypot(toT.x, toT.z);
+  const camYaw = Math.atan2(fwd.x, fwd.z);
+  const targetYaw = Math.atan2(toT.x, toT.z);
+  let rel = targetYaw - camYaw;
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
+  const deg = Math.round((-rel * 180) / Math.PI);
+  const ico = $("guide-arrow-ico");
+  if (ico) ico.style.transform = "rotate(" + deg + "deg)";
+  $("guide-dist").textContent = dist < 0.65 ? "You're right here!" : dist.toFixed(1) + " m away · Follow " + state.pet.name;
 }
 
 function applyPendingLabelAt(localPt) {
@@ -848,6 +1011,8 @@ function rescanRoom(keepManual = true) {
   } else {
     state.house.objects = [];
   }
+  clearThumbs().catch(() => {});
+  stopGuide();
   spatial.reset(spatial.refType);
   arSurfaceSig = "";
   rebuildARSurfaceOutlines();
@@ -1292,6 +1457,7 @@ $("btn-edit-label-save")?.addEventListener("click", () => {
     const nv = $("edit-label-input").value.trim().slice(0, 24);
     if (nv) obj.label = nv;
     obj.source = "manual";
+    obj.manualName = true;
     obj.confidence = 1.0;
     if (appMode !== "xr") diorama.sync(state);
     saveState(state);
@@ -1300,6 +1466,12 @@ $("btn-edit-label-save")?.addEventListener("click", () => {
   $("edit-label-sheet").classList.add("hidden");
 });
 $("btn-edit-label-hop")?.addEventListener("click", () => hopToObject(editingObjId));
+$("btn-show-me-label")?.addEventListener("click", () => { if (editingObjId) { $("edit-label-sheet").classList.add("hidden"); startGuideTo(editingObjId); } });
+$("btn-my-home")?.addEventListener("click", () => openHomeInventory());
+$("btn-my-home-ar")?.addEventListener("click", () => openHomeInventory());
+$("btn-inv-close")?.addEventListener("click", () => $("home-inventory-sheet").classList.add("hidden"));
+$("inv-search")?.addEventListener("input", (e) => openHomeInventory(e.target.value));
+$("btn-guide-stop")?.addEventListener("click", stopGuide);
 $("btn-scan-room")?.addEventListener("click", () => scanRoomActive ? stopScanRoom() : startScanRoom());
 $("btn-scan-done")?.addEventListener("click", stopScanRoom);
 $("btn-move-portal")?.addEventListener("click", () => $("move-portal-sheet").classList.remove("hidden"));
@@ -1584,8 +1756,14 @@ function tickFrame(now, frame) {
               : elapsed < 15 ? "🧭 3/4 · Point at a TABLE top or desk…"
               : "🧭 4/4 · Point at a CHAIR or doorway…";
           }
+          const objCount = (state.house.objects || []).length;
+          const roomCount = (state.house.rooms || []).length;
           const cnt = $("scan-counts");
-          if (cnt) cnt.textContent = "Found: " + sc.floor + " floor · " + sc.couch + " couch · " + sc.table + " table · " + sc.chair + " chair";
+          if (cnt) cnt.textContent = objCount + " objects · " + roomCount + " rooms" + (detector.status === "ready" ? " · " + detector.modelName + "/" + detector.ep : " · loading AI…");
+          const tipEl = $("scan-tip");
+          if (tipEl) tipEl.textContent = appMode === "camera"
+            ? "Cam AR mode: placement is approximate · People are never saved"
+            : "Pan slowly across furniture, walls & doorways · People are never saved";
           if (elapsed >= 20) {
             stopScanRoom();
             showToast("✨ Room scan done! Found " + sc.total + " surface(s).");
@@ -1595,7 +1773,7 @@ function tickFrame(now, frame) {
         const retStr = reticle.visible ? "ON(" + reticleSurfaceLabel + ")" : "OFF";
         const planeStr = spatial.planesSupported === false ? "unsupported" : String(spatial.planes.length + spatial.walls.length);
         const surfStr = sc.floor + "F/" + sc.couch + "C/" + sc.table + "T/" + sc.chair + "Ch";
-        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · hitpts:" + spatial.hitPointCount + " · surf:" + surfStr + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + planeStr + " · src:" + spatial.floorSource + " · det:" + detector.status + " · objs:" + (state.house.objects || []).length + " · cam:" + detector.camSource + " · err:" + (xrLastErr || "none");
+        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · hitpts:" + spatial.hitPointCount + " · surf:" + surfStr + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + planeStr + " · src:" + spatial.floorSource + " · model:" + detector.modelName + "/" + detector.ep + " · inf:" + detector.infMs + "ms · objs:" + (state.house.objects || []).length + " · rooms:" + (state.house.rooms || []).length + " · cam:" + detector.camSource + " · err:" + (xrLastErr || "none");
       }
     }
   } else {
@@ -1621,18 +1799,29 @@ function tickFrame(now, frame) {
     } catch { xrLightProbe = null; }
   }
 
-  // Run on-device ML object detector (~3 Hz, auto-pauses if fps < 20)
+  // Run on-device YOLOv8n-OIV7 Web Worker detector (~3 Hz, keeps AR >= 30 fps)
   if ((appMode === "xr" && xrBasePlaced) || appMode === "camera") {
-    const dets = detector.maybeDetect({
+    detector.maybeDetect({
       now: performance.now(),
       fps: appMode === "xr" ? xrFps : 30,
       frame: appMode === "xr" ? frame : null,
       refSpace: appMode === "xr" ? renderer.xr.getReferenceSpace() : null,
       gl: appMode === "xr" ? renderer.getContext() : null,
       videoEl: appMode === "camera" ? $("camera-video") : null,
+      onDetections: (_raw, confirmed, srcCanvas) => {
+        if (confirmed && confirmed.length) liftDetectionsTo3D(confirmed, srcCanvas);
+      },
     });
-    if (dets && dets.length) liftDetectionsTo3D(dets);
   }
+  // Draw live 2D bounding boxes when Scan Home is active
+  const boxCanvas = $("scan-boxes-canvas");
+  if (boxCanvas) {
+    if (boxCanvas.width !== window.innerWidth || boxCanvas.height !== window.innerHeight) {
+      boxCanvas.width = window.innerWidth; boxCanvas.height = window.innerHeight;
+    }
+    detector.drawBoxesOverlay(boxCanvas, scanRoomActive && (appMode === "xr" || appMode === "camera"));
+  }
+  if (guideTargetObjId) updateGuideArrow();
 
   // Project floating glass AR labels (~10 Hz)
   if (performance.now() - arLabelsAt >= 100) {
@@ -1998,10 +2187,16 @@ window.__LUMI__ = {
   getObjects: () => state.house.objects || [],
   getWalls: () => state.house.walls || [],
   getRooms: () => state.house.rooms || [],
-  getDetectorStatus: () => ({ status: detector.status, cam: detector.camSource, enabled: detector.enabled }),
+  getDetectorStatus: () => ({ status: detector.status, model: detector.modelName, ep: detector.ep, classes: detector.classCount, infMs: detector.infMs, cam: detector.camSource, enabled: detector.enabled }),
   initDetector: () => detector.init(),
-  detectCanvas: (c) => { const d = detector.detectCanvas(c); liftDetectionsTo3D(d); return d; },
-  liftDetections: (d) => liftDetectionsTo3D(d),
+  detectCanvas: async (c, opts) => { const d = await detector.detectCanvas(c, opts); liftDetectionsTo3D(d, c); return { confirmed: d, raw: detector.lastDetections, infMs: detector.infMs, ep: detector.ep }; },
+  liftDetections: (d, c) => liftDetectionsTo3D(d, c),
+  openHomeInventory,
+  closeHomeInventory: () => $("home-inventory-sheet")?.classList.add("hidden"),
+  startGuideTo,
+  stopGuide,
+  getRoomGraph: () => state.house.roomGraph || [],
+  getThumbs: () => getAllThumbs(),
   addManualObject: (type, label, x, y, z) => {
     const r = SpatialWorld.upsertObject(state, { type, label, source: "manual", confidence: 1.0, x, y, z });
     diorama.sync(state); saveState(state); updateFloatingLabels(); return r;
