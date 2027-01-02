@@ -47,7 +47,7 @@ export class RoomObjectDetector {
     this.status = "loading";
     this._initPromise = new Promise((resolve) => {
       try {
-        this._worker = new Worker("./detector.worker.js?v=2.2.0", { type: "module" });
+        this._worker = new Worker("./detector.worker.js?v=2.2.1", { type: "module" });
         this._worker.onmessage = (e) => {
           const msg = e.data;
           if (msg.type === "ready") {

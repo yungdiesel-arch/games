@@ -1,9 +1,9 @@
-const CACHE = "lumihome-v2.2.0";
+const CACHE = "lumihome-v2.2.1";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=2.2.0",
-  "./app.js?v=2.2.0",
+  "./style.css?v=2.2.1",
+  "./app.js?v=2.2.1",
   "./spatial.js",
   "./detector.js",
   "./detector.worker.js",

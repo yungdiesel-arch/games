@@ -18,7 +18,7 @@ import { FetchBall, BALL_R, swipeToThrow, fetchSkill, houseBounds } from "./fetc
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {

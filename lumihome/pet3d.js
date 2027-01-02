@@ -1,4 +1,4 @@
-// LumiHome v2.2.0 — Pixar-Cute Shell-Fur 3D Companion, Expressive Eyes, Contact Shadow & Portal Bed
+// LumiHome v2.2.1 — Pixar-Cute Shell-Fur 3D Companion, Expressive Eyes, Contact Shadow & Portal Bed
 import * as THREE from "./lib/three.module.min.js";
 
 let GLOW_TEX = null;
@@ -318,80 +318,354 @@ export function buildPet3D(dna, stageId = "baby") {
   headGroup.scale.setScalar(headScale);
   bodyGroup.add(headGroup);
 
-  const headGeo = new THREE.SphereGeometry(0.062, 28, 22);
+  const headGeo = new THREE.SphereGeometry(0.062, 64, 48);
   const headMesh = new THREE.Mesh(headGeo, coatMat);
   headMesh.scale.set(1.10, 0.96, 1.02);
   headGroup.add(headMesh);
-  addFurShells(headGroup, headGeo, [1.10, 0.96, 1.02], 0.008);
+  // Remove head fur across the entire face mask (eyes, blush and muzzle).
+  const headFurGeo = new THREE.SphereGeometry(0.062, 48, 36);
+  {
+    const pos = headFurGeo.attributes.position;
+    const src = headFurGeo.index.array;
+    const kept = [];
+    const inFace = (i) => {
+      const x = pos.getX(i) * 1.10, y = pos.getY(i) * 0.96, z = pos.getZ(i) * 1.02;
+      return z > 0.012 && Math.pow(x / 0.060, 2) + Math.pow((y - 0.001) / 0.043, 2) < 1.0;
+    };
+    for (let i = 0; i < src.length; i += 3) {
+      if (inFace(src[i]) || inFace(src[i + 1]) || inFace(src[i + 2])) continue;
+      kept.push(src[i], src[i + 1], src[i + 2]);
+    }
+    headFurGeo.setIndex(kept);
+  }
+  addFurShells(headGroup, headFurGeo, [1.10, 0.96, 1.02], 0.008);
 
   // Soft cheeks & muzzle
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 12), bellyMat);
-  muzzle.position.set(0, -0.015, 0.052);
-  muzzle.scale.set(1.22, 0.78, 0.76);
+  const muzzleC = { x: 0, y: -0.020, z: 0.054 };
+  const muzzleR = { x: 0.027, y: 0.0165, z: 0.0175 };
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), bellyMat);
+  muzzle.position.set(muzzleC.x, muzzleC.y, muzzleC.z);
+  muzzle.scale.set(muzzleR.x, muzzleR.y, muzzleR.z);
   headGroup.add(muzzle);
+  const muzzleZ = (x, y) => {
+    const q = 1 - Math.pow((x - muzzleC.x) / muzzleR.x, 2) - Math.pow((y - muzzleC.y) / muzzleR.y, 2);
+    const mz = muzzleC.z + muzzleR.z * Math.sqrt(Math.max(0, q));
+    const hq = 1 - Math.pow(x / (0.062 * 1.10), 2) - Math.pow(y / (0.062 * 0.96), 2);
+    const hz = 0.062 * 1.02 * Math.sqrt(Math.max(0, hq));
+    return Math.max(mz, hz);
+  };
 
-  // Tiny glossy nose
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 12, 10), noseMat);
-  nose.position.set(0, -0.007, 0.069);
-  nose.scale.set(1.25, 0.85, 0.75);
+  // Tiny glossy, slightly triangular nose resting on the upper muzzle
+  const noseShape = new THREE.Shape();
+  noseShape.moveTo(0, -0.0046);
+  noseShape.bezierCurveTo(-0.003, -0.0036, -0.0067, -0.0006, -0.0064, 0.0017);
+  noseShape.bezierCurveTo(-0.0060, 0.0041, -0.0028, 0.0044, 0, 0.0043);
+  noseShape.bezierCurveTo(0.0028, 0.0044, 0.0060, 0.0041, 0.0064, 0.0017);
+  noseShape.bezierCurveTo(0.0067, -0.0006, 0.003, -0.0036, 0, -0.0046);
+  const noseGeo = new THREE.ExtrudeGeometry(noseShape, {
+    depth: 0.0012, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0014,
+    bevelSegments: 4, curveSegments: 16,
+  });
+  noseGeo.computeVertexNormals();
+  const nose = new THREE.Mesh(noseGeo, noseMat);
+  nose.position.set(0, -0.0125, muzzleZ(0, -0.0125) - 0.0010);
   headGroup.add(nose);
 
-  // Cute curved smile mouth
-  const smileGeo = new THREE.TorusGeometry(0.0085, 0.0018, 8, 16, Math.PI);
-  const smileL = new THREE.Mesh(smileGeo, noseMat);
-  smileL.position.set(-0.007, -0.016, 0.066);
-  smileL.rotation.z = Math.PI;
-  const smileR = new THREE.Mesh(smileGeo, noseMat);
-  smileR.position.set(0.007, -0.016, 0.066);
-  smileR.rotation.z = Math.PI;
-  headGroup.add(smileL, smileR);
-
-  // Rosy blush cheeks
+  // Small rounded "w" smile conforming to the muzzle surface
+  const mouthCurves = [];
   for (const side of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), blushMat);
-    cheek.position.set(side * 0.044, -0.012, 0.046);
-    cheek.scale.set(1.15, 0.65, 0.38);
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 16;
+      const x = side * 0.0105 * u;
+      const y = -0.0208 - 0.0044 * Math.sin(Math.PI * u) + 0.0004 * u;
+      pts.push(new THREE.Vector3(x, y, muzzleZ(x, y) + 0.0007));
+    }
+    mouthCurves.push(new THREE.CatmullRomCurve3(pts));
+  }
+  {
+    const pts = [];
+    for (let i = 0; i <= 6; i++) {
+      const y = -0.0164 - (0.0044 * i) / 6;
+      pts.push(new THREE.Vector3(0, y, muzzleZ(0, y) + 0.0007));
+    }
+    mouthCurves.push(new THREE.CatmullRomCurve3(pts));
+  }
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x493441, roughness: 0.55 });
+  for (const curve of mouthCurves) {
+    headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.00095, 8, false), mouthMat));
+    for (const end of [0, 1]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.00095, 10, 8), mouthMat);
+      cap.position.copy(curve.getPoint(end));
+      headGroup.add(cap);
+    }
+  }
+
+  // Soft blush patches laid onto the head surface
+  const blushCanvas = document.createElement("canvas");
+  blushCanvas.width = blushCanvas.height = 128;
+  {
+    const c = blushCanvas.getContext("2d");
+    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.45, "rgba(255,255,255,0.55)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  }
+  blushMat.map = new THREE.CanvasTexture(blushCanvas);
+  blushMat.polygonOffset = true;
+  blushMat.polygonOffsetFactor = -2;
+  blushMat.polygonOffsetUnits = -2;
+  for (const side of [-1, 1]) {
+    const geo = new THREE.PlaneGeometry(0.027, 0.017, 12, 8);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = side * 0.041 + p.getX(i), y = -0.019 + p.getY(i);
+      const q = 1 - Math.pow(x / (0.062 * 1.10), 2) - Math.pow(y / (0.062 * 0.96), 2);
+      p.setXYZ(i, x, y, 0.062 * 1.02 * Math.sqrt(Math.max(0, q)) + 0.0008);
+    }
+    geo.computeVertexNormals();
+    const cheek = new THREE.Mesh(geo, blushMat);
+    cheek.renderOrder = 2;
     headGroup.add(cheek);
   }
 
-  // Large glossy Pixar eyes with iris, pupil, dual catchlights & blinking eyelids
+  // One continuous eye surface: sclera, iris gradient, round pupil and catchlights
+  // are painted into a single texture, eliminating intersecting eye geometry.
+  const eyeCanvas = document.createElement("canvas");
+  eyeCanvas.width = eyeCanvas.height = 512;
+  {
+    const c = eyeCanvas.getContext("2d");
+    const css = (col) => "#" + col.getHexString(THREE.SRGBColorSpace);
+    c.fillStyle = "#fffaf5"; c.fillRect(0, 0, 512, 512);
+    const cx = 256, cy = 256;
+    const outer = c.createRadialGradient(cx, cy, 150, cx, cy, 256);
+    outer.addColorStop(0, "#fffdf9");
+    outer.addColorStop(1, "#e5e1e6");
+    c.fillStyle = outer; c.fillRect(0, 0, 512, 512);
+
+    c.beginPath(); c.arc(cx, cy, 224, 0, Math.PI * 2);
+    c.fillStyle = css(hsl(dna.eyeHue, 0.55, 0.16)); c.fill();
+
+    const irisGrad = c.createRadialGradient(cx, cy + 78, 12, cx, cy, 222);
+    irisGrad.addColorStop(0, css(hsl(dna.eyeHue, 0.68, 0.72)));
+    irisGrad.addColorStop(0.45, css(hsl(dna.eyeHue, 0.62, 0.52)));
+    irisGrad.addColorStop(0.78, css(hsl(dna.eyeHue, 0.60, 0.34)));
+    irisGrad.addColorStop(1, css(hsl(dna.eyeHue, 0.55, 0.15)));
+    c.beginPath(); c.arc(cx, cy, 211, 0, Math.PI * 2);
+    c.fillStyle = irisGrad; c.fill();
+
+    // Fine, soft radial iris fibers
+    c.save();
+    c.beginPath(); c.arc(cx, cy, 210, 0, Math.PI * 2); c.clip();
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      c.beginPath();
+      c.moveTo(cx + Math.cos(a) * 125, cy + Math.sin(a) * 125);
+      c.lineTo(cx + Math.cos(a + 0.025) * 207, cy + Math.sin(a + 0.025) * 207);
+      c.strokeStyle = i % 2 ? "rgba(255,255,255,0.10)" : "rgba(10,12,30,0.10)";
+      c.lineWidth = 2.2; c.stroke();
+    }
+    c.restore();
+
+    // Smooth round dark pupil
+    c.beginPath(); c.arc(cx, cy - 4, 122, 0, Math.PI * 2);
+    c.fillStyle = "#11101c"; c.fill();
+
+    // Two crisp catchlights, consistently placed upper-left and lower-right
+    c.fillStyle = "#ffffff";
+    c.beginPath(); c.arc(cx - 62, cy - 70, 49, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(cx + 66, cy + 65, 23, 0, Math.PI * 2); c.fill();
+  }
+  const eyeTex = new THREE.CanvasTexture(eyeCanvas);
+  eyeTex.colorSpace = THREE.SRGBColorSpace;
+  eyeTex.anisotropy = 4;
+  const eyeMat = new THREE.MeshBasicMaterial({
+    map: eyeTex, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  // Clear cornea: only adds a subtle reflective rim, preserving the iris and catchlights.
+  const corneaMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: [
+      "varying vec3 vNormalView;",
+      "varying vec3 vViewPos;",
+      "void main() {",
+      "  vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+      "  vNormalView = normalize(normalMatrix * normal);",
+      "  vViewPos = -mv.xyz;",
+      "  gl_Position = projectionMatrix * mv;",
+      "}"
+    ].join("\n"),
+    fragmentShader: [
+      "varying vec3 vNormalView;",
+      "varying vec3 vViewPos;",
+      "void main() {",
+      "  vec3 n = normalize(vNormalView);",
+      "  vec3 v = normalize(vViewPos);",
+      "  float f = pow(1.0 - abs(dot(n, v)), 3.0);",
+      "  vec3 h = normalize(normalize(vec3(-0.35, 0.55, 1.0)) + v);",
+      "  float gloss = pow(max(dot(n, h), 0.0), 90.0);",
+      "  gl_FragColor = vec4(vec3(0.75, 0.90, 1.0) * (0.12 * f) + vec3(0.04 * gloss), 1.0);",
+      "}"
+    ].join("\n"),
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+  });
+
+  // Eyes follow the curvature of the head; their outer rims tuck into it.
+  const ER = 0.0222, EY = 0.0232;
+  const headSurfaceZ = (x, y) => {
+    const q = 1 - Math.pow(x / (0.062 * 1.10), 2) - Math.pow(y / (0.062 * 0.96), 2);
+    return 0.062 * 1.02 * Math.sqrt(Math.max(0, q));
+  };
+  const smooth = (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  function eyeLift(r) {
+    const core = 0.0011 + 0.0028 * Math.max(0, 1 - r * r);
+    const t = smooth(0.90, 1.0, r);
+    return core * (1 - t) - 0.0010 * t;
+  }
+  function corneaLift(r) {
+    return eyeLift(r) + 0.00045 * (1 - smooth(0.88, 1.0, r));
+  }
+  function safeLidLift(r) {
+    // Always outside the eye and cornea; the outer rim tucks into the head.
+    if (r <= 1.0) return Math.max(corneaLift(r) + 0.00075, 0.0021 + 0.0026 * (1 - r * r));
+    const t = smooth(1.0, 1.10, r);
+    return 0.0021 * (1 - t) - 0.0012 * t;
+  }
+
+  function eyeCapGeometry(ex, ey, layerLift) {
+    const rings = 24, segments = 64;
+    const positions = [], uvs = [], indices = [];
+    for (let j = 0; j <= rings; j++) {
+      const r = j / rings;
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        const u = r * Math.cos(a), v = r * Math.sin(a);
+        const x = ex + u * ER, y = ey + v * EY;
+        positions.push(x, y, headSurfaceZ(x, y) + layerLift(r));
+        uvs.push(0.5 + u * 0.47, 0.5 + v * 0.47);
+      }
+    }
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < segments; i++) {
+        const a = j * (segments + 1) + i, b = a + 1;
+        const c = a + segments + 1, d = c + 1;
+        indices.push(a, c, d, a, d, b);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // Eyelids cover the eye from outside and never intersect the pupil.
+  const lidMaterial = coatMat.clone();
+  lidMaterial.polygonOffset = true;
+  lidMaterial.polygonOffsetFactor = -4;
+  lidMaterial.polygonOffsetUnits = -8;
+
   const eyes = [];
   for (const side of [-1, 1]) {
     const eyePivot = new THREE.Group();
-    eyePivot.position.set(side * 0.028, 0.008, 0.052);
+    const ex = side * 0.0300, ey = 0.0090;
 
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0195, 18, 16), eyeWhiteMat);
-    sclera.scale.set(1.0, 1.06, 0.72);
-    eyePivot.add(sclera);
+    const eye = new THREE.Mesh(eyeCapGeometry(ex, ey, eyeLift), eyeMat);
+    eye.name = "lumi-eye";
+    eye.renderOrder = 3;
+    eyePivot.add(eye);
 
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 16, 14), irisMat);
-    iris.position.set(0, -0.001, 0.0065);
-    iris.scale.set(1.0, 1.06, 0.62);
-    eyePivot.add(iris);
+    const cornea = new THREE.Mesh(eyeCapGeometry(ex, ey, corneaLift), corneaMat);
+    cornea.name = "lumi-cornea";
+    cornea.renderOrder = 4;
+    eyePivot.add(cornea);
 
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0112, 14, 12), eyeDarkMat);
-    pupil.position.set(0, 0.0, 0.0102);
-    pupil.scale.set(1.0, 1.06, 0.55);
-    eyePivot.add(pupil);
+    const cols = 40, rows = 20;
+    const lids = [true, false].map((upper) => {
+      const positions = new Float32Array((cols + 1) * (rows + 1) * 3);
+      const indices = [];
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1;
+          if (upper) indices.push(a, c, b, b, c, d);
+          else indices.push(a, b, c, b, d, c);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(indices);
+      const m = new THREE.Mesh(g, lidMaterial);
+      m.name = upper ? "lumi-upper-lid" : "lumi-lower-lid";
+      m.visible = false;
+      m.renderOrder = 5;
+      m.frustumCulled = false;
+      eyePivot.add(m);
+      return m;
+    });
 
-    const spark1 = new THREE.Mesh(new THREE.SphereGeometry(0.0046, 10, 8), eyeWhiteMat);
-    spark1.position.set(side * 0.0042, 0.0058, 0.0158);
-    eyePivot.add(spark1);
-
-    const spark2 = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), eyeWhiteMat);
-    spark2.position.set(-side * 0.0048, -0.0045, 0.0154);
-    eyePivot.add(spark2);
-
-    const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0205, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      coatMat
+    // Gentle curved seam visible only when the eye is fully closed.
+    const seamPts = [];
+    const closedEdge = (x) => {
+      const e = Math.sqrt(Math.max(0, 1 - x * x));
+      return -0.15 * e - 0.10 * e * (1 - x * x);
+    };
+    for (let i = 0; i <= 20; i++) {
+      const u = -0.76 + 1.52 * i / 20;
+      const v = closedEdge(u);
+      const x = ex + u * ER * 1.10, y = ey + v * EY * 1.10;
+      const r = Math.hypot(u, v) * 1.10;
+      seamPts.push(new THREE.Vector3(x, y, headSurfaceZ(x, y) + safeLidLift(r) + 0.00045));
+    }
+    const seam = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 32, 0.00065, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0x514453, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 })
     );
-    lid.scale.set(1.02, 1.06, 0.78);
-    lid.rotation.x = -Math.PI * 0.94;
-    eyePivot.add(lid);
+    seam.visible = false;
+    seam.renderOrder = 6;
+    eyePivot.add(seam);
 
     headGroup.add(eyePivot);
-    eyes.push({ pivot: eyePivot, lid, iris, pupil, side });
+    eyes.push({ pivot: eyePivot, lid: lids[0], lids, iris: eye, pupil: eye, cornea, seam, ex, ey, side, closure: -1 });
+  }
+
+  function setEyeClosure(e, closure) {
+    const v = Math.max(0, Math.min(1, closure));
+    if (Math.abs(v - e.closure) < 0.002) return;
+    e.closure = v;
+    const closed = v >= 1;
+    e.iris.visible = !closed;
+    e.cornea.visible = !closed;
+    e.seam.visible = closed;
+    e.lids.forEach((lid, li) => {
+      lid.visible = v > 0.01;
+      if (!lid.visible) return;
+      const attr = lid.geometry.attributes.position;
+      const upper = li === 0;
+      for (let j = 0; j <= 20; j++) {
+        for (let i = 0; i <= 40; i++) {
+          const idx = j * 41 + i;
+          const u = -1 + (2 * i) / 40;
+          const edge = Math.sqrt(Math.max(0, 1 - u * u));
+          const f = j / 20;
+          const target = -edge * 0.15 - 0.10 * edge * (1 - u * u);
+          const start = upper ? edge : -edge;
+          const end = start + (target - start) * v;
+          const w = start + (end - start) * f;
+          const x = e.ex + u * ER * 1.10, y = e.ey + w * EY * 1.10;
+          const r = Math.hypot(u, w) * 1.10;
+          attr.setXYZ(idx, x, y, headSurfaceZ(x, y) + safeLidLift(r));
+        }
+      }
+      attr.needsUpdate = true;
+      lid.geometry.computeVertexNormals();
+      lid.geometry.computeBoundingSphere();
+    });
   }
 
   // Expressive ears with inner-ear hollows + gentle glowing ear tips
@@ -482,7 +756,7 @@ export function buildPet3D(dna, stageId = "baby") {
     bodyGroup,
     headGroup,
     hit,
-    materials: [coatMat, bellyMat, accentTipMat, blushMat],
+    materials: [coatMat, bellyMat, accentTipMat, blushMat, lidMaterial],
     setStageScale(s) { rigRoot.scale.setScalar(s); },
     setFurQuality(layers) {
       if (layers === currentFurLayers) return;
@@ -490,6 +764,8 @@ export function buildPet3D(dna, stageId = "baby") {
       for (const f of furShells) f.mesh.visible = f.layer < layers;
     },
     setHidingVisual(isHiding) {
+      lidMaterial.transparent = isHiding;
+      lidMaterial.opacity = isHiding ? 0.65 : 1.0;
       coatMat.transparent = isHiding;
       coatMat.opacity = isHiding ? 0.65 : 1.0;
     },
@@ -515,10 +791,12 @@ export function buildPet3D(dna, stageId = "baby") {
         blinkTimer = 2.6 + Math.random() * 3.4;
       }
       if (blinkDur > 0) blinkDur = Math.max(0, blinkDur - dt);
-      const lidClosed = sleepy || smoothHappy > 0.55 || blinkDur > 0;
-      const targetLidRot = lidClosed ? 0.10 : -Math.PI * 0.94;
+      const targetClosure = sleepy || blinkDur > 0 ? 1 : 0; // Happy pets keep their eyes wide open.
       for (const e of eyes) {
-        e.lid.rotation.x += (targetLidRot - e.lid.rotation.x) * Math.min(1, dt * 20);
+        const current = Math.max(0, e.closure);
+        let next = current + (targetClosure - current) * Math.min(1, dt * 24);
+        if (Math.abs(next - targetClosure) < 0.01) next = targetClosure;
+        setEyeClosure(e, next);
       }
 
       // 3. Blush warmth
