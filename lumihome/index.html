@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.0.0" />
+  <link rel="stylesheet" href="./style.css?v=2.1.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -36,11 +36,11 @@
           <div class="pet-badge-row">
             <span id="hud-name" class="pet-name">Lumi</span>
             <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v2.0.0</span>
+            <span id="version-badge" class="ver-pill" aria-label="App version">v2.1.0</span>
           </div>
           <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
         </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.0.0 · XR init…</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.1.0 · XR init…</div>
       </div>
 
       <div class="top-right">
@@ -85,6 +85,15 @@
         <button id="btn-rescan-room" class="tool-chip">🔄 Rescan</button>
         <button id="btn-reset-map" class="tool-chip">♻️ Reset Map</button>
       </div>
+      <!-- v2.1.0 Play bar: Fetch + Come (+ optional voice) in Phone Home, House AR, Cam AR & Room -->
+      <div id="play-bar" class="play-bar">
+        <button id="btn-fetch" class="play-chip">🎾 Fetch</button>
+        <button id="btn-come" class="play-chip">🐾 Come</button>
+        <button id="btn-voice" class="play-chip voice-chip" title="Voice commands (optional)">🎙️ Voice</button>
+        <span id="fetch-counter" class="fetch-counter">🎾 0 fetches</span>
+      </div>
+      <div id="fetch-hint" class="fetch-hint hidden">🎾 Swipe up to throw the glowing ball!</div>
+
       <!-- Real-time Needs Strip -->
       <div class="needs-strip">
         <div class="need-item">
@@ -213,6 +222,8 @@
           <div class="stat-box"><strong id="prof-traits">Curious</strong><span>Personality</span></div>
           <div class="stat-box"><strong id="prof-fav">Home Base</strong><span>Favorite Spot</span></div>
           <div class="stat-box"><strong id="prof-hides">0</strong><span>Hide &amp; Seek Wins</span></div>
+          <div class="stat-box"><strong id="prof-fetches">0</strong><span>🎾 Fetches</span></div>
+          <div class="stat-box"><strong id="prof-fetch-skill">Rookie</strong><span>Fetch Skill</span></div>
         </div>
         <p id="prof-dna" class="note-txt"></p>
         <div class="input-row">
@@ -308,6 +319,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=2.0.0"></script>
+  <script type="module" src="./app.js?v=2.1.0"></script>
 </body>
 </html>

@@ -13,11 +13,12 @@ import { PetAudio } from "./audio.js";
 import { SpatialWorld, pointInPolygon, clampInsidePolygon, iconForType } from "./spatial.js";
 import { RoomObjectDetector } from "./detector.js";
 import { saveThumb, getAllThumbs, deleteThumb, clearThumbs } from "./thumbdb.js";
+import { FetchBall, BALL_R, swipeToThrow, fetchSkill, houseBounds } from "./fetch.js";
 
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.1.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -1206,6 +1207,351 @@ function petCompanion(clientX, clientY) {
   updateHUD();
 }
 
+
+// ===================== v2.1.0 Fetch game + Come command =====================
+const fetchBall = new FetchBall();
+const ballGroup = new THREE.Group();
+ballGroup.visible = false;
+{
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(BALL_R, 20, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd8ff4a, emissive: 0x9dff3a, emissiveIntensity: 0.9, roughness: 0.35 })
+  );
+  const stripe = new THREE.Mesh(
+    new THREE.TorusGeometry(BALL_R * 0.98, BALL_R * 0.09, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  stripe.rotation.x = Math.PI / 2.4;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: getGlowTexture(), color: 0xc8ff5a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  halo.scale.set(0.2, 0.2, 1);
+  ballGroup.add(core, stripe, halo);
+  ballGroup.userData.core = core;
+}
+homeRoot.add(ballGroup);
+
+let fetchMode = false;          // Fetch button armed: upward swipes throw
+let fetchPhase = "idle";        // idle | flying | chase | pickup | carry | drop | celebrate | tired | sit
+let fetchTimer = 0;
+let fetchCaughtAir = false;
+let fetchLog = [];              // test/debug event log
+let comeCmd = null;             // { phase: "perk" | "run" | "greet", t }
+let fetchSpeedBoost = 1;
+const ballMouth = new THREE.Vector3(0, -0.035, 0.085);
+
+function flog(e) { fetchLog.push(e); if (fetchLog.length > 60) fetchLog.shift(); }
+function haptic(ms) { try { navigator.vibrate?.(ms); } catch {} }
+function fetchCount() { return state.pet.stats.fetches || 0; }
+function updateFetchCounter() {
+  const el = $("fetch-counter");
+  if (el) el.textContent = "🎾 " + fetchCount() + " fetch" + (fetchCount() === 1 ? "" : "es");
+}
+
+function setFetchMode(on) {
+  audio.init();
+  if (!state.pet.hatched) { tapEgg(); return; }
+  fetchMode = !!on;
+  $("btn-fetch")?.classList.toggle("active", fetchMode);
+  $("fetch-hint")?.classList.toggle("hidden", !fetchMode);
+  if (fetchMode) {
+    comeCmd = null;
+    showToast("🎾 Fetch! Swipe up to throw the glowing ball");
+  } else {
+    $("fetch-hint")?.classList.add("hidden");
+  }
+}
+
+function cameraBasisLocal() {
+  const fwdW = new THREE.Vector3();
+  camera.getWorldDirection(fwdW);
+  const rightW = new THREE.Vector3().crossVectors(fwdW, new THREE.Vector3(0, 1, 0)).normalize();
+  const q = new THREE.Quaternion();
+  homeRoot.getWorldQuaternion(q).invert();
+  const fwd = fwdW.clone().applyQuaternion(q); fwd.y = 0;
+  if (fwd.lengthSq() < 1e-5) fwd.set(0, 0, -1);
+  fwd.normalize();
+  const right = rightW.applyQuaternion(q); right.y = 0; right.normalize();
+  return { fwd, right };
+}
+
+/** Throw the ball. swipe = {dx, dy, dtMs} or null for a default toss. */
+function throwBall(swipe = null, opts = {}) {
+  audio.init();
+  if (!state.pet.hatched) { tapEgg(); return null; }
+  if (hideGame) { showToast("Find " + state.pet.name + " first!"); return null; }
+  comeCmd = null;
+  const cam = getCameraLocalPos().clone();
+  const { fwd, right } = cameraBasisLocal();
+  let vel;
+  if (opts.velocity) vel = opts.velocity;
+  else if (swipe) vel = swipeToThrow({ ...swipe, camFwd: fwd, camRight: right });
+  else vel = { x: fwd.x * 2.2, y: 2.2, z: fwd.z * 2.2 };
+  const origin = opts.origin || { x: cam.x + fwd.x * 0.25, y: Math.max(0.3, cam.y - 0.15), z: cam.z + fwd.z * 0.25 };
+  if (ballGroup.parent !== homeRoot) homeRoot.add(ballGroup);
+  fetchBall.throwFrom(origin, vel, performance.now());
+  ballGroup.visible = true;
+  fetchPhase = "flying";
+  fetchTimer = 0;
+  fetchCaughtAir = false;
+  fetchSpeedBoost = 1;
+  treatActive = false; treatGroup.visible = false;
+  flog("throw");
+  audio.playChirp(null, 1.6);
+  haptic(18);
+  $("fetch-hint")?.classList.add("hidden");
+  return { origin, vel };
+}
+
+function ballToMouth() {
+  if (petRig?.headGroup) {
+    petRig.headGroup.add(ballGroup);
+    ballGroup.position.copy(ballMouth);
+  }
+  fetchBall.held = true;
+}
+
+function dropBallAtPet() {
+  homeRoot.add(ballGroup);
+  const fx = Math.sin(petFacing), fz = Math.cos(petFacing);
+  const x = petPos.x + fx * 0.16, z = petPos.z + fz * 0.16;
+  const surf = fetchBall.raisedAt(state, x, z);
+  fetchBall.held = false;
+  fetchBall.pos = { x, y: (surf ? surf.height : 0) + BALL_R, z };
+  fetchBall.vel = { x: 0, y: 0, z: 0 };
+  fetchBall.resting = true; fetchBall.rolling = true;
+  fetchBall.support = surf; fetchBall.supportY = surf ? surf.height : 0;
+  ballGroup.position.set(x, fetchBall.pos.y, z);
+}
+
+function finishFetch() {
+  const st = state.pet.stats;
+  st.fetches = (st.fetches || 0) + 1;
+  state.pet.needs.fun = clamp(state.pet.needs.fun + 9, 0, 100);
+  state.pet.needs.affection = clamp(state.pet.needs.affection + 5, 0, 100);
+  state.pet.needs.energy = clamp(state.pet.needs.energy - 6, 0, 100);
+  state.pet.traits.playful += 0.6;
+  if (st.fetches === 1) addJournal(state, "🎾", "First fetch! " + state.pet.name + " brought the ball back!");
+  else if (st.fetches === 10) addJournal(state, "🏆", "10 fetches! " + state.pet.name + " is getting really good at fetch!");
+  else if (st.fetches === 25) addJournal(state, "⭐", "25 fetches! " + state.pet.name + " is a fetch pro!");
+  if (fetchCaughtAir) addJournal(state, "🤸", state.pet.name + " caught the ball in mid-air!");
+  saveState(state);
+  updateFetchCounter();
+  updateHUD();
+}
+
+function pointInFrontOfCamera(dist) {
+  const cam = getCameraLocalPos();
+  const { fwd } = cameraBasisLocal();
+  // Don't clamp to learned bounds here: in Phone Home the orbit camera sits outside a small fresh map.
+  return {
+    x: clamp(cam.x + fwd.x * dist, -4.4, 4.4),
+    z: clamp(cam.z + fwd.z * dist, -4.4, 4.4),
+  };
+}
+
+function faceCamera(dt, rate = 8) {
+  const cam = getCameraLocalPos();
+  const desired = Math.atan2(cam.x - petPos.x, cam.z - petPos.z);
+  let diff = desired - petFacing;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  petFacing += diff * Math.min(1, dt * rate);
+}
+
+function startCome() {
+  audio.init();
+  if (!state.pet.hatched) { tapEgg(); return; }
+  if (hideGame) { showToast("Find " + state.pet.name + " first!"); return; }
+  if (fetchBall.held) dropBallAtPet();
+  fetchPhase = "idle";
+  comeCmd = { phase: "perk", t: 0 };
+  targetSurface = null;
+  petHop = null;
+  flog("come");
+  audio.playChirp(null, 1.3);
+  haptic(15);
+  showToast("🐾 " + state.pet.name + " heard you — coming!");
+}
+
+function startSit() {
+  if (!state.pet.hatched) return;
+  comeCmd = null;
+  if (fetchBall.held) dropBallAtPet();
+  fetchPhase = "sit";
+  fetchTimer = 0;
+  petTarget.set(petPos.x, petPos.y, petPos.z);
+  faceCameraNow();
+  showToast("🪑 " + state.pet.name + " sits and waits");
+  flog("sit");
+}
+function faceCameraNow() { faceCamera(1, 100); }
+
+/** Called each frame BEFORE locomotion. Returns { active, desiredSurf } when fetch/come controls the pet. */
+function updatePlayCommands(dt) {
+  if (!state.pet.hatched) return null;
+  const skill = fetchSkill(fetchCount());
+
+  // Ball physics
+  if (fetchBall.active && !fetchBall.held) {
+    const evs = fetchBall.step(dt, state);
+    for (const e of evs) {
+      flog("ball:" + e);
+      if (e === "bounce") audio.playChirp(null, 1.9);
+    }
+    ballGroup.position.set(fetchBall.pos.x, fetchBall.pos.y, fetchBall.pos.z);
+    ballGroup.userData.core.rotation.x += fetchBall.vel.z * dt * 8;
+    ballGroup.userData.core.rotation.z -= fetchBall.vel.x * dt * 8;
+  }
+
+  // ---- Come command
+  if (comeCmd) {
+    comeCmd.t += dt;
+    targetSurface = null;
+    if (comeCmd.phase === "perk") {
+      faceCamera(dt, 10);
+      if (comeCmd.t > 0.55) { comeCmd.phase = "run"; flog("come:run"); }
+      return { active: true, desiredSurf: petSurface, hold: true };
+    }
+    const goal = pointInFrontOfCamera(0.5);
+    if (comeCmd.phase === "run") {
+      petTarget.set(goal.x, 0, goal.z);
+      const d = Math.hypot(goal.x - petPos.x, goal.z - petPos.z);
+      if (d < 0.12 && !petSurface && !petHop) {
+        comeCmd.phase = "greet"; comeCmd.t = 0;
+        petHappyTimer = 2.4;
+        state.pet.needs.affection = clamp(state.pet.needs.affection + 3, 0, 100);
+        audio.playPurr();
+        haptic([20, 40, 20]);
+        spawnPopEmoji("💛");
+        showToast("💛 " + state.pet.name + " is happy to see you!");
+        flog("come:greet");
+      }
+      fetchSpeedBoost = 1.25;
+      return { active: true, desiredSurf: null };
+    }
+    // greet
+    faceCamera(dt, 8);
+    petTarget.set(petPos.x, 0, petPos.z);
+    if (comeCmd.t > 2.4) { comeCmd = null; flog("come:done"); saveState(state); }
+    return { active: true, desiredSurf: null, hold: true };
+  }
+
+  // ---- Fetch phases
+  if (fetchPhase === "idle") return null;
+  fetchTimer += dt;
+  const bp = fetchBall.pos;
+
+  if (fetchPhase === "flying") {
+    // Mid-air catch on short throws
+    const horiz = Math.hypot(bp.x - petPos.x, bp.z - petPos.z);
+    const flightDist = Math.hypot(bp.x - getCameraLocalPos().x, bp.z - getCameraLocalPos().z);
+    if (!fetchBall.resting && bp.y > 0.12 && bp.y < 0.75 && horiz < 0.34 && fetchBall.vel.y < 0.6 && !petSurface) {
+      const chance = 0.22 + skill * 0.5;
+      if (flightDist < 2.4 && Math.random() < chance * dt * 6) {
+        fetchCaughtAir = true;
+        ballToMouth();
+        fetchPhase = "carry"; fetchTimer = 0;
+        petHappyTimer = 0.8;
+        audio.playChirp(null, 1.7); haptic(30);
+        showToast("🤸 " + state.pet.name + " caught it in mid-air!");
+        flog("catch:air");
+        return { active: true, desiredSurf: null };
+      }
+    }
+    if (fetchBall.resting || fetchTimer > 7) {
+      // Tired check
+      if (state.pet.needs.energy < 24 && Math.random() < 0.55) {
+        fetchPhase = "tired"; fetchTimer = 0;
+        showToast("😴 " + state.pet.name + " is too sleepy to fetch…");
+        flog("tired");
+        return { active: true, desiredSurf: petSurface, hold: true };
+      }
+      fetchPhase = "chase"; fetchTimer = 0;
+      flog("chase");
+    }
+    return { active: true, desiredSurf: petSurface, hold: true };
+  }
+
+  if (fetchPhase === "tired") {
+    if (fetchTimer > 3.2) { fetchPhase = "idle"; fetchBall.hide(); ballGroup.visible = false; }
+    return { active: true, desiredSurf: petSurface, hold: true };
+  }
+
+  if (fetchPhase === "sit") {
+    faceCamera(dt, 6);
+    if (fetchTimer > 6) fetchPhase = "idle";
+    return { active: true, desiredSurf: petSurface, hold: true };
+  }
+
+  if (fetchPhase === "chase") {
+    const surf = fetchBall.support && fetchBall.supportY > 0.14 ? fetchBall.support : null;
+    targetSurface = surf;
+    petTarget.set(bp.x, surf ? surf.height : 0, bp.z);
+    fetchSpeedBoost = 1.35 + skill * 0.45;
+    const d = Math.hypot(bp.x - petPos.x, bp.z - petPos.z);
+    const sameLevel = (petSurface ? petSurface.id : null) === (surf ? surf.id : null);
+    if (d < 0.17 && sameLevel && !petHop) {
+      fetchPhase = "pickup"; fetchTimer = 0;
+      flog("pickup");
+    }
+    return { active: true, desiredSurf: surf };
+  }
+
+  if (fetchPhase === "pickup") {
+    if (fetchTimer > 0.45) {
+      ballToMouth();
+      fetchPhase = "carry"; fetchTimer = 0;
+      audio.playChirp(null, 1.2); haptic(20);
+      flog("carry");
+    }
+    return { active: true, desiredSurf: petSurface, hold: true };
+  }
+
+  if (fetchPhase === "carry") {
+    const goal = pointInFrontOfCamera(0.6);
+    targetSurface = null;
+    petTarget.set(goal.x, 0, goal.z);
+    fetchSpeedBoost = 1.1 + skill * 0.3;
+    const d = Math.hypot(goal.x - petPos.x, goal.z - petPos.z);
+    if (d < 0.14 && !petSurface && !petHop) {
+      fetchPhase = "drop"; fetchTimer = 0;
+      flog("return");
+    }
+    return { active: true, desiredSurf: null };
+  }
+
+  if (fetchPhase === "drop") {
+    faceCamera(dt, 8);
+    if (fetchTimer > 0.5 && fetchBall.held) {
+      dropBallAtPet();
+      audio.playChirp(null, 0.9);
+      flog("drop");
+    }
+    if (fetchTimer > 0.9) {
+      fetchPhase = "celebrate"; fetchTimer = 0;
+      petHappyTimer = 2.2;
+      audio.playPurr(); haptic([25, 40, 25]);
+      spawnPopEmoji("🎾");
+      finishFetch();
+      showToast("🎾 Good " + (fetchCaughtAir ? "catch" : "fetch") + "! " + fetchCount() + " total · Swipe up to throw again");
+      flog("celebrate");
+    }
+    return { active: true, desiredSurf: null, hold: true };
+  }
+
+  if (fetchPhase === "celebrate") {
+    faceCamera(dt, 6);
+    if (fetchTimer > 2.2) {
+      fetchPhase = "idle";
+      if (fetchMode) $("fetch-hint")?.classList.remove("hidden");
+      flog("wait");
+    }
+    return { active: true, desiredSurf: null, hold: true };
+  }
+  return null;
+}
+
 function tossTreat(localPt = null, surf = null) {
   audio.init();
   if (!state.pet.hatched) return tapEgg();
@@ -1335,11 +1681,14 @@ function handleTap(clientX, clientY) {
 }
 
 // Orbit & Tap Pointer Listeners
+let swipeStart = null;
 canvas.addEventListener("pointerdown", (e) => {
   dragging = true; dragMoved = false; lastPx = e.clientX; lastPy = e.clientY;
+  swipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!dragging || appMode === "xr") return;
+  if (fetchMode && swipeStart && (swipeStart.y - e.clientY) > 24 && Math.abs(e.clientX - swipeStart.x) < (swipeStart.y - e.clientY) * 1.2) { dragMoved = true; return; }
   const dx = e.clientX - lastPx, dy = e.clientY - lastPy;
   if (Math.hypot(dx, dy) > 6) dragMoved = true;
   orbitYaw -= dx * 0.008;
@@ -1347,9 +1696,19 @@ canvas.addEventListener("pointermove", (e) => {
   lastPx = e.clientX; lastPy = e.clientY;
 });
 canvas.addEventListener("pointerup", (e) => {
-  if (dragging && !dragMoved) handleTap(e.clientX, e.clientY);
+  let thrown = false;
+  if (dragging && fetchMode && swipeStart) {
+    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+    if (-dy > 45 && Math.abs(dx) < -dy * 1.3) {
+      throwBall({ dx, dy, dtMs: performance.now() - swipeStart.t });
+      thrown = true;
+    }
+  }
+  if (!thrown && dragging && !dragMoved) handleTap(e.clientX, e.clientY);
   dragging = false;
+  swipeStart = null;
 });
+canvas.addEventListener("pointercancel", () => { dragging = false; swipeStart = null; });
 canvas.addEventListener("wheel", (e) => {
   if (appMode === "xr") return;
   orbitDist = clamp(orbitDist + e.deltaY * 0.0012, 0.75, 3.2);
@@ -1383,6 +1742,9 @@ function openProfileSheet() {
   $("prof-traits").textContent = getTopTraits(state.pet).join(" · ");
   $("prof-fav").textContent = h.favName;
   $("prof-hides").textContent = String(state.pet.stats.hidesWon);
+  const pf = state.pet.stats.fetches || 0;
+  if ($("prof-fetches")) $("prof-fetches").textContent = String(pf);
+  if ($("prof-fetch-skill")) $("prof-fetch-skill").textContent = pf >= 20 ? "Pro ⭐" : pf >= 10 ? "Skilled" : pf >= 3 ? "Learning" : "Rookie";
   $("prof-dna").textContent = `DNA Seed #${state.pet.dna.seed} · ${state.pet.dna.paletteName} coat · ${state.pet.dna.earStyle} ears · ${state.pet.dna.tailStyle} tail`;
   $("rename-input").value = state.pet.name;
   $("profile-sheet").classList.remove("hidden");
@@ -1402,6 +1764,62 @@ $("mode-home").addEventListener("click", enterPhoneHome);
 $("mode-xr").addEventListener("click", enterHouseXR);
 $("mode-camera")?.addEventListener("click", enterCameraAR);
 $("mode-preview").addEventListener("click", enterRoomPreview);
+
+
+$("btn-fetch")?.addEventListener("click", () => setFetchMode(!fetchMode));
+$("btn-come")?.addEventListener("click", startCome);
+
+// Optional voice commands via the Web Speech API ("fetch", "come here"/"come", "sit")
+let voiceRec = null;
+let voiceOn = false;
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+function handleVoicePhrase(text) {
+  const s = String(text || "").toLowerCase();
+  flog("voice:" + s);
+  if (/\bcome\b/.test(s)) { startCome(); return "come"; }
+  if (/\bfetch\b/.test(s)) { setFetchMode(true); return "fetch"; }
+  if (/\bsit\b/.test(s)) { startSit(); return "sit"; }
+  return null;
+}
+function toggleVoice() {
+  if (!SpeechRec) { showToast("🎙️ Voice commands aren't supported in this browser — use the 🎾 Fetch and 🐾 Come buttons"); return false; }
+  if (voiceOn) {
+    voiceOn = false;
+    try { voiceRec?.stop(); } catch {}
+    $("btn-voice")?.classList.remove("listening");
+    showToast("🎙️ Voice commands off");
+    return false;
+  }
+  try {
+    voiceRec = new SpeechRec();
+    voiceRec.lang = "en-US";
+    voiceRec.continuous = true;
+    voiceRec.interimResults = false;
+    voiceRec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) handleVoicePhrase(e.results[i][0].transcript);
+      }
+    };
+    voiceRec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        voiceOn = false;
+        $("btn-voice")?.classList.remove("listening");
+        showToast("🎙️ Microphone permission denied — buttons still work");
+      }
+    };
+    voiceRec.onend = () => { if (voiceOn) { try { voiceRec.start(); } catch {} } };
+    voiceRec.start();
+    voiceOn = true;
+    $("btn-voice")?.classList.add("listening");
+    showToast("🎙️ Listening: say \"fetch\", \"come here\" or \"sit\"");
+    return true;
+  } catch {
+    showToast("🎙️ Voice commands couldn't start — use the buttons");
+    return false;
+  }
+}
+$("btn-voice")?.addEventListener("click", toggleVoice);
+if (!SpeechRec) $("btn-voice")?.classList.add("unsupported");
 
 $("btn-feed").addEventListener("click", () => tossTreat());
 $("btn-pet").addEventListener("click", () => petCompanion());
@@ -1875,6 +2293,7 @@ function tickFrame(now, frame) {
       petRig.animate(dt, t, { speed: 0, hiding: true, lookTargetLocal: null });
     } else {
       // Autonomous wandering, Follow-Me walking & Deliberate Surface Hopping
+      const playCtl = updatePlayCommands(dt);
       let desiredSurf = targetSurface;
       if (treatActive) {
         desiredSurf = treatSurface;
@@ -1882,6 +2301,9 @@ function tickFrame(now, frame) {
         treatCore.rotation.y = t * 3.5;
         const baseY = treatSurface ? treatSurface.height : 0;
         treatGroup.position.y = baseY + 0.032 + Math.abs(Math.sin(t * 5)) * 0.018;
+      } else if (playCtl && playCtl.active) {
+        desiredSurf = playCtl.desiredSurf;
+        if (playCtl.hold) petTarget.set(petPos.x, petPos.y, petPos.z);
       } else if (walkMode === "follow" && appMode === "xr") {
         desiredSurf = null;
         targetSurface = null;
@@ -1979,7 +2401,8 @@ function tickFrame(now, frame) {
         const dz = wpZ - petPos.z;
         const dist = Math.hypot(dx, dz);
         if (dist > 0.05) {
-          const maxSpd = treatActive ? 0.52 : stage.id === "baby" ? 0.28 : 0.38;
+          const playing = (playCtl && playCtl.active) ? fetchSpeedBoost : 1;
+          const maxSpd = (treatActive ? 0.52 : stage.id === "baby" ? 0.28 : 0.38) * playing;
           speed = Math.min(maxSpd, dist * 1.8);
           let nx = petPos.x + (dx / dist) * speed * dt;
           let nz = petPos.z + (dz / dist) * speed * dt;
@@ -2052,12 +2475,15 @@ function tickFrame(now, frame) {
       petRig.root.rotation.y = petFacing;
 
       // Compute camera direction relative to pet for adorable eye/head tracking
-      const lookLocal = new THREE.Vector3(camLocal.x - petPos.x, camLocal.y - 0.14, camLocal.z - petPos.z);
+      let lookLocal = new THREE.Vector3(camLocal.x - petPos.x, camLocal.y - 0.14, camLocal.z - petPos.z);
+      if (fetchBall.active && !fetchBall.held && (fetchPhase === "flying" || fetchPhase === "chase")) {
+        lookLocal.set(fetchBall.pos.x - petPos.x, fetchBall.pos.y + 0.1, fetchBall.pos.z - petPos.z);
+      }
       lookLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), -petFacing);
       petRig.animate(dt, t, {
         speed,
         happy: petHappyTimer,
-        sleepy: state.pet.needs.energy < 24,
+        sleepy: state.pet.needs.energy < 24 || fetchPhase === "tired" || fetchPhase === "sit",
         hiding: false,
         lookTargetLocal: lookLocal,
       });
@@ -2106,6 +2532,7 @@ if ("serviceWorker" in navigator) {
 
 // ---- v1.1.0 UI: version badge, Safe AR toggle, debug log, problem sheet, update banner
 $("version-badge").textContent = "v" + APP_VERSION;
+updateFetchCounter();
 $("settings-version").textContent = "LumiHome v" + APP_VERSION;
 $("toggle-ar-labels")?.addEventListener("change", (e) => {
   showARLabels = !!e.target.checked;
@@ -2209,6 +2636,28 @@ window.__LUMI__ = {
   resetHouseMap,
   hopToObject,
   triggerWanderNow: () => { wanderTimer = 0; },
+  setFetchMode,
+  throwBall,
+  startCome,
+  startSit,
+  handleVoicePhrase,
+  toggleVoice,
+  voiceSupported: () => !!SpeechRec,
+  getFetchState: () => ({
+    mode: fetchMode, phase: fetchPhase, come: comeCmd ? comeCmd.phase : null,
+    ball: { active: fetchBall.active, held: fetchBall.held, resting: fetchBall.resting, rolling: fetchBall.rolling,
+      x: +fetchBall.pos.x.toFixed(3), y: +fetchBall.pos.y.toFixed(3), z: +fetchBall.pos.z.toFixed(3),
+      bounces: fetchBall.bounces, wallBounces: fetchBall.wallBounces, supportY: fetchBall.supportY,
+      parent: ballGroup.parent === homeRoot ? "home" : "mouth" },
+    pet: { x: +petPos.x.toFixed(3), y: +petPos.y.toFixed(3), z: +petPos.z.toFixed(3), facing: +petFacing.toFixed(3), surface: petSurface ? petSurface.label : "Floor" },
+    cam: (() => { const c = getCameraLocalPos(); return { x: +c.x.toFixed(3), z: +c.z.toFixed(3) }; })(),
+    fetches: fetchCount(), energy: +state.pet.needs.energy.toFixed(1), fun: +state.pet.needs.fun.toFixed(1),
+    caughtAir: fetchCaughtAir, log: fetchLog.slice(), bounds: houseBounds(state), goal: pointInFrontOfCamera(0.5), target: { x: +petTarget.x.toFixed(3), z: +petTarget.z.toFixed(3) },
+  }),
+  setEnergy: (v) => { state.pet.needs.energy = v; },
+  setPetPos: (x, y, z, surf) => { petPos.set(x, y, z); petTarget.copy(petPos); petSurface = surf || null; targetSurface = surf || null; },
+  addTestSurface: (s) => { state.house.surfaces = state.house.surfaces || []; state.house.surfaces.push(s); },
+  addTestWall: (w) => { state.house.walls = state.house.walls || []; state.house.walls.push(w); },
   getSurfaceCounts: () => spatial.getSurfaceCounts(),
   getStats: () => ({
     name: state.pet.name,

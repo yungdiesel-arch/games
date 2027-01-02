@@ -412,3 +412,22 @@ body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { backgro
   background: rgba(25, 44, 84, 0.85); color: #eef6ff; font-size: 12px; cursor: pointer;
 }
 .inv-btn.primary { background: rgba(60, 165, 255, 0.28); border-color: rgba(103, 243, 255, 0.55); color: #67f3ff; }
+
+/* v2.1.0 Fetch + Come play bar */
+.play-bar { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 4px 0 2px; }
+.play-chip {
+  padding: 7px 12px; border-radius: 13px; min-height: 36px;
+  border: 1px solid rgba(255, 211, 110, 0.45);
+  background: rgba(8, 16, 38, 0.86); color: #fff3d6;
+  font-family: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.play-chip.active { background: linear-gradient(135deg, rgba(255, 211, 110, 0.38), rgba(255, 141, 199, 0.32)); border-color: #ffd36e; }
+.voice-chip { border-color: rgba(103, 243, 255, 0.4); color: #dff7ff; padding: 7px 9px; }
+.voice-chip.listening { background: rgba(255, 90, 120, 0.35); border-color: #ff8dc7; }
+.fetch-counter { font-size: 0.66rem; color: #9ad8ff; font-weight: 700; white-space: nowrap; }
+.fetch-hint {
+  position: fixed; left: 50%; bottom: 44%; transform: translateX(-50%);
+  padding: 8px 14px; border-radius: 14px; z-index: 20; pointer-events: none;
+  background: rgba(7, 16, 38, 0.86); border: 1px solid rgba(255, 211, 110, 0.6);
+  color: #fff3d6; font-size: 0.8rem; font-weight: 700;
+}
