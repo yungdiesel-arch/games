@@ -1,6 +1,7 @@
 // LumiHome — House Learning Map, Favorite/Hiding Spots, 3D Cozy Diorama, Minimap & Hide-and-Seek
 import * as THREE from "./lib/three.module.min.js";
 import { addJournal } from "./pet.js";
+import { iconForType } from "./spatial.js";
 
 export const CELL_SIZE = 0.4; // 40cm x 40cm floor tiles in Home-Base-local coordinates
 
@@ -134,6 +135,13 @@ export function pickHidingSpot(state) {
     const pt = keyToWorld(coverKeys[Math.floor(Math.random() * coverKeys.length)]);
     return { x: pt.x, z: pt.z, label: "a sheltered nook", fromLearned: true };
   }
+  // Check learned room objects (under table / behind couch!)
+  const hideObjs = (state.house.objects || []).filter((o) => o.type === "table" || o.type === "couch" || o.type === "bed");
+  if (hideObjs.length > 0 && Math.random() < 0.6) {
+    const o = hideObjs[Math.floor(Math.random() * hideObjs.length)];
+    const prep = o.type === "table" ? "under the " : "behind the ";
+    return { x: o.x, y: 0, z: o.z, label: prep + o.label, fromLearned: true, objectId: o.id };
+  }
   // Check learned raised furniture surfaces (couch/table) for playful hiding/perching
   const raised = (state.house.surfaces || []).filter((s) => s.type !== "floor" && (s.height || 0) >= 0.25);
   if (raised.length > 0 && Math.random() < 0.55) {
@@ -162,7 +170,8 @@ export class HouseDiorama3D {
     parentGroup.add(this.group);
     this.tileGroup = new THREE.Group();
     this.zoneGroup = new THREE.Group();
-    this.group.add(this.tileGroup, this.zoneGroup);
+    this.furnitureGroup = new THREE.Group();
+    this.group.add(this.tileGroup, this.zoneGroup, this.furnitureGroup);
 
     // Warm cozy ambient floor rug under Home Base so even day-0 looks inviting
     const rug = new THREE.Mesh(
@@ -201,12 +210,15 @@ export class HouseDiorama3D {
   }
 
   sync(state) {
-    const sig = Object.keys(state.house.cells).length + ":" + state.house.zones.length + ":" + (getFavoriteZone(state)?.id || "");
+    const objs = state.house.objects || [];
+    const walls = state.house.walls || [];
+    const sig = Object.keys(state.house.cells).length + ":" + state.house.zones.length + ":" + objs.length + ":" + walls.length + ":" + (getFavoriteZone(state)?.id || "");
     if (sig === this._lastSig) return;
     this._lastSig = sig;
 
     while (this.tileGroup.children.length) this.tileGroup.remove(this.tileGroup.children[0]);
     while (this.zoneGroup.children.length) this.zoneGroup.remove(this.zoneGroup.children[0]);
+    while (this.furnitureGroup.children.length) this.furnitureGroup.remove(this.furnitureGroup.children[0]);
 
     // Render explored floor tiles
     for (const [k, cell] of Object.entries(state.house.cells)) {
@@ -258,7 +270,89 @@ export class HouseDiorama3D {
       lantern.position.set(zn.x, 0.08, zn.z);
       this.zoneGroup.add(lantern);
     }
+
+    // Render learned walls as translucent glowing partitions
+    for (const w of walls) {
+      const len = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+      if (len < 0.25) continue;
+      const wh = Math.min(0.65, (w.height || 1.6) * 0.28);
+      const wallMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(len, wh, 0.03),
+        new THREE.MeshStandardMaterial({ color: 0x2b4b7c, emissive: 0x4ad8ff, emissiveIntensity: 0.2, transparent: true, opacity: 0.45 })
+      );
+      wallMesh.position.set((w.x1 + w.x2) * 0.5, wh * 0.5, (w.z1 + w.z2) * 0.5);
+      wallMesh.rotation.y = -Math.atan2(w.z2 - w.z1, w.x2 - w.x1);
+      this.furnitureGroup.add(wallMesh);
+    }
+
+    // Rebuild cozy miniature 3D furniture models for learned room objects
+    for (const o of objs) {
+      const g = buildMiniFurniture(o);
+      g.position.set(o.x, 0, o.z);
+      g.rotation.y = o.yaw || 0;
+      this.furnitureGroup.add(g);
+    }
   }
+}
+
+function buildMiniFurniture(o) {
+  const g = new THREE.Group();
+  const s = 0.42; // cozy diorama scale
+  const t = o.type || "custom";
+  if (t === "couch" || t === "bed") {
+    const col = t === "couch" ? 0x6b4c9a : 0x4f6ca8;
+    const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.7 });
+    const w = (o.width || 1.2) * s, d = (o.depth || 0.65) * s, h = (o.height || 0.42) * s;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.7, d), mat);
+    base.position.y = h * 0.35;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.8, d * 0.24), mat);
+    back.position.set(0, h * 0.72, -d * 0.38);
+    g.add(base, back);
+  } else if (t === "table" || t === "counter") {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x9c6e4b, emissive: 0x5c3c20, emissiveIntensity: 0.22, roughness: 0.6 });
+    const w = (o.width || 0.9) * s, d = (o.depth || 0.55) * s, h = (o.height || 0.7) * s;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), mat);
+    top.position.y = h;
+    g.add(top);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.024, h, 0.024), mat);
+      leg.position.set(sx * (w * 0.42), h * 0.5, sz * (d * 0.42));
+      g.add(leg);
+    }
+  } else if (t === "chair") {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x4a7ea8, emissive: 0x264d73, emissiveIntensity: 0.25 });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.2), mat); seat.position.y = 0.16;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.03), mat); back.position.set(0, 0.26, -0.09);
+    g.add(seat, back);
+  } else if (t === "tv") {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.025), new THREE.MeshStandardMaterial({ color: 0x111828, emissive: 0x45c8ff, emissiveIntensity: 0.55 }));
+    frame.position.y = 0.24;
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.06), new THREE.MeshStandardMaterial({ color: 0x25324a }));
+    stand.position.y = 0.06;
+    g.add(frame, stand);
+  } else if (t === "doorway") {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x6bffc8, emissive: 0x6bffc8, emissiveIntensity: 0.55, transparent: true, opacity: 0.8 });
+    const dw = Math.max(0.28, (o.width || 0.85) * s);
+    const left = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.04), mat); left.position.set(-dw * 0.5, 0.26, 0);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.04), mat); right.position.set(dw * 0.5, 0.26, 0);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.06, 0.035, 0.04), mat); top.position.set(0, 0.52, 0);
+    g.add(left, right, top);
+  } else if (t === "plant") {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.11, 10), new THREE.MeshStandardMaterial({ color: 0xb56345 }));
+    pot.position.y = 0.055;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), new THREE.MeshStandardMaterial({ color: 0x3ec986, emissive: 0x1a7549, emissiveIntensity: 0.35 }));
+    leaf.position.y = 0.18;
+    g.add(pot, leaf);
+  } else if (t === "rug") {
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.01, 0.32), new THREE.MeshStandardMaterial({ color: 0xd178a7, emissive: 0x702854, emissiveIntensity: 0.25 }));
+    rug.position.y = 0.005;
+    g.add(rug);
+  } else {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.18), new THREE.MeshStandardMaterial({ color: 0x67f3ff, emissive: 0x3a9db5, emissiveIntensity: 0.35 }));
+    box.position.y = 0.08;
+    g.add(box);
+  }
+  return g;
 }
 
 /**
@@ -338,6 +432,42 @@ export function renderMinimap(canvas, state, userLocalPos, petLocalPos, hidePetD
     ctx.moveTo(toX(trail[0].x), toY(trail[0].z));
     for (let i = 1; i < trail.length; i++) ctx.lineTo(toX(trail[i].x), toY(trail[i].z));
     ctx.stroke();
+  }
+
+  // Learned Rooms (subtle labels)
+  ctx.font = "700 8px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  for (const rm of (state.house.rooms || [])) {
+    ctx.fillStyle = "rgba(103, 243, 255, 0.45)";
+    ctx.fillText(rm.name.toUpperCase().slice(0, 14), toX(rm.cx), toY(rm.cz));
+  }
+
+  // Learned Walls
+  ctx.strokeStyle = "rgba(190, 238, 255, 0.85)";
+  ctx.lineWidth = 2.4;
+  for (const w of (state.house.walls || [])) {
+    ctx.beginPath();
+    ctx.moveTo(toX(w.x1), toY(w.z1));
+    ctx.lineTo(toX(w.x2), toY(w.z2));
+    ctx.stroke();
+  }
+
+  // Labeled Room Objects (icons + doorway gaps)
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  for (const o of (state.house.objects || [])) {
+    const ox = toX(o.x), oy = toY(o.z);
+    if (o.type === "doorway") {
+      ctx.strokeStyle = "#6bffc8";
+      ctx.lineWidth = 3;
+      const hw = Math.max(6, (o.width || 0.85) * scale * 0.5);
+      const ca = Math.cos(o.yaw || 0), sa = Math.sin(o.yaw || 0);
+      ctx.beginPath();
+      ctx.moveTo(ox - sa * hw, oy - ca * hw);
+      ctx.lineTo(ox + sa * hw, oy + ca * hw);
+      ctx.stroke();
+    }
+    ctx.fillText(iconForType(o.type), ox, oy + 4);
   }
 
   // Tagged Zones + Favorite Star

@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=1.3.0" />
+  <link rel="stylesheet" href="./style.css?v=1.4.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -23,17 +23,18 @@
 
   <!-- Main Interactive Overlay (WebXR DOM Overlay root: keep all AR-visible HUD, badges, diagnostics & sheets inside!) -->
   <div id="ar-overlay">
+    <div id="ar-labels" class="ar-labels"></div>
     <header class="hud-top">
       <div class="top-left">
         <div id="btn-profile" class="pet-badge" role="button" tabindex="0">
           <div class="pet-badge-row">
             <span id="hud-name" class="pet-name">Lumi</span>
             <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v1.3.0</span>
+            <span id="version-badge" class="ver-pill" aria-label="App version">v1.4.0</span>
           </div>
           <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
         </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.3.0 · XR init…</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.4.0 · XR init…</div>
       </div>
 
       <div class="top-right">
@@ -97,7 +98,7 @@
         <button id="btn-pet" class="dock-btn"><span class="ico">💛</span>Pet</button>
         <button id="btn-walk" class="dock-btn"><span class="ico">🐾</span>Explore</button>
         <button id="btn-hide" class="dock-btn"><span class="ico">🙈</span>Hide&amp;Seek</button>
-        <button id="btn-tag" class="dock-btn"><span class="ico">📍</span>Tag Spot</button>
+        <button id="btn-tag" class="dock-btn"><span class="ico">🏷️</span>Label</button>
       </nav>
     </footer>
 
@@ -119,27 +120,57 @@
       </div>
     </div>
 
-    <!-- Tag Room / Hiding Spot Sheet -->
+    <!-- Manual Label, Doorway 2-Tap & Rooms Sheet -->
     <div id="tag-sheet" class="sheet hidden">
       <div class="sheet-panel">
         <div class="sheet-head">
-          <h2>📍 Teach Lumi This Spot</h2>
+          <h2>🏷️ Label Room &amp; Objects</h2>
           <button id="btn-tag-close" class="close-btn">✕</button>
         </div>
-        <p class="note-txt">Tagging rooms &amp; hiding spots saves them relative to your Home Base portal bed so your pet remembers where to play and hide.</p>
-        <div class="chip-grid" id="quick-rooms">
-          <button class="tag-chip" data-kind="room" data-name="Couch">🛋️ Couch</button>
-          <button class="tag-chip" data-kind="room" data-name="Kitchen">🍳 Kitchen</button>
-          <button class="tag-chip" data-kind="room" data-name="Bedroom">🛏️ Bedroom</button>
-          <button class="tag-chip" data-kind="room" data-name="Desk">💻 Desk</button>
-          <button class="tag-chip" data-kind="hiding" data-name="Under Table">🙈 Under Table</button>
-          <button class="tag-chip" data-kind="hiding" data-name="Behind Couch">🙈 Behind Couch</button>
+        <p class="note-txt">Pick an item below to <strong>point &amp; tap</strong> it in AR, or label Lumi's current spot. Manual labels always override auto-detected ones.</p>
+        <div class="chip-grid" id="label-cats">
+          <button class="tag-chip" data-cat="floor" data-label="Floor">⬜ Floor</button>
+          <button class="tag-chip" data-cat="wall" data-label="Wall">🧱 Wall</button>
+          <button class="tag-chip chip-accent" data-cat="doorway" data-label="Doorway">🚪 Doorway (2-tap)</button>
+          <button class="tag-chip" data-cat="couch" data-label="Couch">🛋️ Couch</button>
+          <button class="tag-chip" data-cat="table" data-label="Table">🪵 Table</button>
+          <button class="tag-chip" data-cat="chair" data-label="Chair">🪑 Chair</button>
+          <button class="tag-chip" data-cat="bed" data-label="Bed">🛏️ Bed</button>
+          <button class="tag-chip" data-cat="tv" data-label="TV">📺 TV</button>
+          <button class="tag-chip" data-cat="counter" data-label="Counter">🍽️ Counter</button>
+          <button class="tag-chip" data-cat="stairs" data-label="Stairs">🪜 Stairs</button>
+          <button class="tag-chip" data-cat="rug" data-label="Rug">🧶 Rug</button>
+          <button class="tag-chip" data-cat="plant" data-label="Plant">🪴 Plant</button>
         </div>
         <div class="input-row">
-          <input id="custom-spot-name" class="text-input" placeholder="Custom spot name…" maxlength="24" />
-          <button id="btn-save-room" class="btn btn-primary">Room</button>
+          <input id="custom-spot-name" class="text-input" placeholder="Custom label or room…" maxlength="24" />
+          <button id="btn-save-room" class="btn btn-primary">Place</button>
           <button id="btn-save-hide" class="btn btn-secondary">🙈 Hide</button>
         </div>
+        <p class="note-txt" style="margin-top:4px"><strong>Assign Room Area:</strong></p>
+        <div class="chip-grid" id="quick-rooms">
+          <button class="tag-chip" data-kind="area" data-name="Living Room">🛋️ Living Room</button>
+          <button class="tag-chip" data-kind="area" data-name="Kitchen">🍳 Kitchen</button>
+          <button class="tag-chip" data-kind="area" data-name="Bedroom">🛏️ Bedroom</button>
+          <button class="tag-chip" data-kind="area" data-name="Hallway">🚪 Hallway</button>
+          <button class="tag-chip" data-kind="area" data-name="Office">💻 Office</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit / Confirm / Delete Floating Label Sheet -->
+    <div id="edit-label-sheet" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <h2 id="edit-label-title">🏷️ Edit Label</h2>
+          <button id="btn-edit-label-close" class="close-btn">✕</button>
+        </div>
+        <p id="edit-label-meta" class="note-txt"></p>
+        <div class="input-row">
+          <input id="edit-label-input" class="text-input" placeholder="Rename object…" maxlength="24" />
+          <button id="btn-edit-label-save" class="btn btn-primary">✓ Confirm</button>
+        </div>
+        <button id="btn-edit-label-delete" class="btn btn-secondary">🗑️ Delete Label</button>
       </div>
     </div>
 
@@ -193,6 +224,8 @@
         <input id="import-file" type="file" accept="application/json" class="hidden" />
         <button id="btn-grow-day" class="btn btn-secondary">⏩ Preview +3 Days Growth</button>
         <button id="btn-realign-info" class="btn btn-secondary">🌀 Re-Anchor Home Base (in AR)</button>
+        <label class="toggle-row"><input id="toggle-ar-labels" type="checkbox" checked /> <span><strong>Floating AR Labels</strong> — show glass tags over recognized furniture &amp; doorways.</span></label>
+        <label class="toggle-row"><input id="toggle-auto-det" type="checkbox" checked /> <span><strong>Auto Object Recognition (On-Device AI)</strong> — detects couches, tables, chairs, TVs &amp; plants locally.</span></label>
         <label class="toggle-row"><input id="toggle-safe-ar" type="checkbox" /> <span><strong>Safe WebXR</strong> — minimal WebXR features (hit-test + overlay only), lower resolution.</span></label>
         <p id="settings-version" class="note-txt"></p>
         <details class="debug-details"><summary>Debug log</summary><pre id="debug-log"></pre><button id="btn-copy-log" class="btn btn-secondary">Copy log</button></details>
@@ -200,6 +233,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=1.3.0"></script>
+  <script type="module" src="./app.js?v=1.4.0"></script>
 </body>
 </html>

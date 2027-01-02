@@ -41,7 +41,7 @@ html, body {
   pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
 }
 #ar-overlay > * { pointer-events: none; }
-.pet-badge, .icon-row, .minimap-wrap, #xr-place-bar, #update-banner, .hud-bottom > *, .sheet { pointer-events: auto; }
+#ar-overlay .pet-badge, #ar-overlay .icon-row, #ar-overlay .minimap-wrap, #ar-overlay #xr-place-bar, #ar-overlay #update-banner, #ar-overlay .hud-bottom > *, #ar-overlay .sheet, #ar-overlay .sheet * { pointer-events: auto; }
 
 /* Top HUD */
 .hud-top {
@@ -316,3 +316,22 @@ body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { backgro
 }
 .coach-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .coach-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #67f3ff, #6bffc8); transition: width 0.25s ease; }
+
+/* v1.4.0 Floating 3D-projected AR glass labels */
+.ar-labels {
+  position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden;
+}
+.ar-label-pill {
+  position: absolute; left: 0; top: 0;
+  transform: translate(-50%, -100%);
+  pointer-events: auto; cursor: pointer;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(8, 16, 38, 0.78);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(103, 243, 255, 0.52);
+  color: #f0faff; font-size: 0.7rem; font-weight: 700; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+}
+.ar-label-pill.manual { border-color: #6bffc8; background: rgba(6, 26, 34, 0.86); }
+.ar-label-pill .conf { color: var(--cyan); font-weight: 600; margin-left: 4px; font-size: 0.64rem; }
+.chip-accent { border-color: #6bffc8; color: #c7ffea; background: rgba(16, 56, 54, 0.82); }

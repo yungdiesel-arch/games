@@ -1,10 +1,11 @@
-const CACHE = "lumihome-v1.3.0";
+const CACHE = "lumihome-v1.4.0";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=1.3.0",
-  "./app.js?v=1.3.0",
+  "./style.css?v=1.4.0",
+  "./app.js?v=1.4.0",
   "./spatial.js",
+  "./detector.js",
   "./pet.js",
   "./pet3d.js",
   "./house.js",
@@ -25,7 +26,7 @@ self.addEventListener("activate", (e) => {
     caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
-// Network-first so new builds reach the phone; cache is the offline fallback.
+// Network-first so new builds reach the phone; cache is the offline fallback (also caches vendored ML model/WASM lazily).
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);

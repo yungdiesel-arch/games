@@ -10,12 +10,13 @@ import {
   getHouseStats, pickHidingSpot, HouseDiorama3D, renderMinimap,
 } from "./house.js";
 import { PetAudio } from "./audio.js";
-import { SpatialWorld, pointInPolygon, clampInsidePolygon } from "./spatial.js";
+import { SpatialWorld, pointInPolygon, clampInsidePolygon, iconForType } from "./spatial.js";
+import { RoomObjectDetector } from "./detector.js";
 
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -120,6 +121,15 @@ let lastXRFrame = null;
 let xrPlaneAt = 0;
 let xrBgHitAt = 0;
 let xrSurfSyncAt = 0;
+
+// v1.4.0 On-device ML Room Object Detector + Floating AR Labels + Manual Label Tool
+const detector = new RoomObjectDetector();
+let showARLabels = true;
+let pendingLabel = null; // { cat, label, step, firstPt }
+let editingObjId = null;
+let arLabelsAt = 0;
+let petActivity = "";
+const _projV = new THREE.Vector3();
 
 // Tossed Star-Berry Treat
 const treatGroup = new THREE.Group();
@@ -298,6 +308,8 @@ async function enterCameraAR() {
       gyroActive = true;
     }
     petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
+    detector.camSource = "gum";
+    detector.init().catch(() => {});
     dbg("Camera AR started (no WebXR)");
     showToast("📷 Camera AR (no spatial tracking) — placement is approximate on virtual floor");
   } catch (e) {
@@ -410,7 +422,7 @@ async function enterHouseXR(opts = {}) {
       ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"] }]
-      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "plane-detection", "dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
+      : [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "plane-detection", "camera-access", "dom-overlay", "anchors", "light-estimation"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "plane-detection", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"] }];
@@ -452,6 +464,8 @@ async function enterHouseXR(opts = {}) {
     await withTimeout(renderer.xr.setSession(session), 10000, "Starting AR rendering");
 
     spatial.reset(refType);
+    detector.bindXR(session, renderer.getContext());
+    if (detector.enabled) detector.init().catch(() => {});
     petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
 
     // Hit-test source with entityTypes ['plane','point','mesh'] where supported
@@ -522,6 +536,7 @@ function onXREnded(session) {
   $("xr-place-bar")?.classList.add("hidden");
   $("floor-coach")?.classList.add("hidden");
   $("surface-pill")?.classList.add("hidden");
+  detector.unbindXR();
   lastXRFrame = null;
   if (xrPrevClear) { renderer.setClearColor(xrPrevClear.color, xrPrevClear.alpha); xrPrevClear = null; }
   try { renderer.xr.setFramebufferScaleFactor(1); } catch {}
@@ -596,6 +611,137 @@ function updateSurfacePill(type, label) {
   pill.className = "surface-pill" + (type === "couch" ? " surf-couch" : type === "table" ? " surf-table" : "");
 }
 
+function liftDetectionsTo3D(dets) {
+  if (!dets || !dets.length) return 0;
+  let added = 0;
+  for (const d of dets) {
+    ndc.x = d.nx * 2 - 1;
+    ndc.y = -(d.bottomNy * 2 - 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = appMode === "xr" ? spatial.raycastWorld(raycaster.ray, homeRoot) : null;
+    let lx = 0, ly = 0, lz = 0;
+    if (hit) {
+      lx = clamp(hit.localPoint.x, -3.5, 3.5);
+      ly = hit.height || 0;
+      lz = clamp(hit.localPoint.z, -3.5, 3.5);
+    } else {
+      // Approximate floor projection for Cam AR
+      floorPlane.constant = -homeRoot.position.y;
+      const pt = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(floorPlane, pt)) continue;
+      const lp = homeRoot.worldToLocal(pt);
+      lx = clamp(lp.x, -2.5, 2.5); lz = clamp(lp.z, -2.5, 2.5); ly = 0;
+    }
+    const res = SpatialWorld.upsertObject(state, {
+      type: d.type, label: d.label, source: "auto", confidence: d.confidence,
+      x: lx, y: ly, z: lz,
+    });
+    if (res.isNew) {
+      added++;
+      showToast(iconForType(d.type) + " Auto-detected " + d.label + " (" + Math.round(d.confidence * 100) + "%)");
+    }
+  }
+  if (added > 0) {
+    if (appMode !== "xr") diorama.sync(state);
+    saveState(state);
+    updateHUD();
+  }
+  return added;
+}
+
+function applyPendingLabelAt(localPt) {
+  if (!pendingLabel || !localPt) return false;
+  const x = clamp(localPt.x, -3.5, 3.5);
+  const y = Math.max(0, localPt.y || 0);
+  const z = clamp(localPt.z, -3.5, 3.5);
+
+  if (pendingLabel.cat === "doorway") {
+    if (pendingLabel.step === 1) {
+      pendingLabel.firstPt = { x, z };
+      pendingLabel.step = 2;
+      bannerEl.textContent = "🚪 Now tap the RIGHT side of the doorway";
+      bannerEl.classList.remove("hidden");
+      showToast("Left post marked — tap the right side of the doorway");
+      return true;
+    }
+    const p1 = pendingLabel.firstPt;
+    const width = Math.max(0.55, Math.min(1.6, Math.hypot(x - p1.x, z - p1.z)));
+    const yaw = Math.atan2(x - p1.x, z - p1.z);
+    SpatialWorld.upsertObject(state, {
+      type: "doorway", label: pendingLabel.label || "Doorway", source: "manual",
+      confidence: 1.0, x: (p1.x + x) * 0.5, y: 0, z: (p1.z + z) * 0.5, width, depth: 0.2, height: 2.0, yaw,
+    });
+    pendingLabel = null;
+    if (appMode !== "xr") diorama.sync(state);
+    saveState(state);
+    updateHUD();
+    showToast("🚪 Saved Doorway (" + width.toFixed(2) + "m wide)!");
+    return true;
+  }
+
+  SpatialWorld.upsertObject(state, {
+    type: pendingLabel.cat, label: pendingLabel.label, source: "manual",
+    confidence: 1.0, x, y, z,
+  });
+  const lbl = pendingLabel.label;
+  pendingLabel = null;
+  if (appMode !== "xr") diorama.sync(state);
+  saveState(state);
+  updateHUD();
+  showToast("🏷️ Labeled " + lbl + "!");
+  return true;
+}
+
+function openEditLabelSheet(objId) {
+  const obj = (state.house.objects || []).find((o) => o.id === objId);
+  if (!obj) return;
+  editingObjId = objId;
+  $("edit-label-title").textContent = iconForType(obj.type) + " " + obj.label;
+  $("edit-label-meta").textContent = (obj.source === "manual" ? "Manual label" : "Auto-detected (" + Math.round((obj.confidence || 0.7) * 100) + "%)") + (obj.room ? " · " + obj.room : "");
+  $("edit-label-input").value = obj.label;
+  $("edit-label-sheet").classList.remove("hidden");
+}
+
+function updateFloatingLabels() {
+  const wrap = $("ar-labels");
+  if (!wrap) return;
+  const objs = state.house.objects || [];
+  if (!showARLabels || !objs.length || (appMode === "xr" && !xrBasePlaced)) {
+    if (wrap.childElementCount) wrap.innerHTML = "";
+    return;
+  }
+  const W = window.innerWidth, H = window.innerHeight;
+  const seen = new Set();
+  for (const o of objs) {
+    _projV.set(o.x, (o.y || 0) + Math.min(0.85, (o.height || 0.45) * 0.75) + 0.12, o.z);
+    homeRoot.localToWorld(_projV);
+    _projV.project(camera);
+    if (_projV.z < -1 || _projV.z > 1) continue;
+    const sx = (_projV.x * 0.5 + 0.5) * W;
+    const sy = (-_projV.y * 0.5 + 0.5) * H;
+    if (sx < 18 || sx > W - 18 || sy < 60 || sy > H - 150) continue;
+
+    seen.add(o.id);
+    let el = wrap.querySelector('[data-oid="' + o.id + '"]');
+    if (!el) {
+      el = document.createElement("button");
+      el.className = "ar-label-pill";
+      el.dataset.oid = o.id;
+      el.addEventListener("beforexrselect", (e) => e.preventDefault());
+      el.addEventListener("click", (e) => { e.stopPropagation(); openEditLabelSheet(o.id); });
+      wrap.appendChild(el);
+    }
+    el.classList.toggle("manual", o.source === "manual");
+    const pct = o.source === "manual" ? "✓" : Math.round((o.confidence || 0.7) * 100) + "%";
+    el.innerHTML = iconForType(o.type) + " " + o.label + '<span class="conf">' + pct + "</span>";
+    el.style.left = Math.round(sx) + "px";
+    el.style.top = Math.round(sy) + "px";
+  }
+  for (const ch of Array.from(wrap.children)) {
+    if (!seen.has(ch.dataset.oid)) ch.remove();
+  }
+}
+
 function placeHomeBaseInFront() {
   if (appMode !== "xr") return;
   const cp = new THREE.Vector3();
@@ -668,9 +814,13 @@ function onXRSelect(e) {
   } else if (!state.pet.hatched) {
     tapEgg();
   } else {
-    // Raycast tap against detected planes (nearest first) so food lands on actual floor/couch/table!
+    // Raycast tap against detected planes (nearest first)
     const ray = getXRTapRay(e);
     const hit = spatial.raycastWorld(ray, homeRoot);
+    if (pendingLabel && hit) {
+      applyPendingLabelAt(hit.localPoint);
+      return;
+    }
     if (hit) {
       const surf = hit.type !== "floor"
         ? SpatialWorld.findRaisedSurfaceAt(state, hit.localPoint.x, hit.localPoint.z, hit.height)
@@ -817,6 +967,7 @@ function handleTap(clientX, clientY) {
   if (state.pet.hatched && !hideGame) {
     if (appMode === "xr") {
       const hit = spatial.raycastWorld(raycaster.ray, homeRoot);
+      if (pendingLabel && hit) { applyPendingLabelAt(hit.localPoint); return; }
       if (hit) {
         const lx = clamp(hit.localPoint.x, -2.6, 2.6);
         const lz = clamp(hit.localPoint.z, -2.6, 2.6);
@@ -837,6 +988,7 @@ function handleTap(clientX, clientY) {
     const hitPt = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
       const localPt = homeRoot.worldToLocal(hitPt.clone());
+      if (pendingLabel) { applyPendingLabelAt(localPt); return; }
       localPt.x = clamp(localPt.x, -2.2, 2.2);
       localPt.z = clamp(localPt.z, -2.2, 2.2);
       targetSurface = null;
@@ -929,8 +1081,63 @@ $("btn-tag").addEventListener("click", openTagSheet);
 $("minimap-wrap").addEventListener("click", openTagSheet);
 
 $("btn-tag-close").addEventListener("click", closeTagSheet);
+document.querySelectorAll("#label-cats .tag-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const cat = btn.dataset.cat;
+    const label = btn.dataset.label;
+    closeTagSheet();
+    if (cat === "doorway") {
+      pendingLabel = { cat: "doorway", label: "Doorway", step: 1, firstPt: null };
+      bannerEl.textContent = "🚪 Tap the LEFT side of the doorway";
+      bannerEl.classList.remove("hidden");
+      showToast("Tap left side of doorway, then right side");
+    } else {
+      pendingLabel = { cat, label, step: 0, firstPt: null };
+      bannerEl.textContent = "🏷️ Tap anywhere to place " + label;
+      bannerEl.classList.remove("hidden");
+      showToast("Point & tap to label " + label);
+    }
+  });
+});
 document.querySelectorAll("#quick-rooms .tag-chip").forEach((btn) => {
-  btn.addEventListener("click", () => saveTaggedSpot(btn.dataset.name, btn.dataset.kind));
+  btn.addEventListener("click", () => {
+    const pos = walkMode === "follow" && appMode === "xr" ? getCameraLocalPos() : petPos;
+    if (btn.dataset.kind === "area") {
+      const rm = SpatialWorld.assignRoom(state, btn.dataset.name, pos.x, pos.z);
+      if (rm) {
+        if (appMode !== "xr") diorama.sync(state);
+        saveState(state);
+        updateHUD();
+        showToast("🏠 Assigned area: " + rm.name);
+        closeTagSheet();
+      }
+    } else {
+      saveTaggedSpot(btn.dataset.name, btn.dataset.kind);
+    }
+  });
+});
+$("btn-edit-label-close")?.addEventListener("click", () => $("edit-label-sheet").classList.add("hidden"));
+$("btn-edit-label-save")?.addEventListener("click", () => {
+  const obj = (state.house.objects || []).find((o) => o.id === editingObjId);
+  if (obj) {
+    const nv = $("edit-label-input").value.trim().slice(0, 24);
+    if (nv) obj.label = nv;
+    obj.source = "manual";
+    obj.confidence = 1.0;
+    if (appMode !== "xr") diorama.sync(state);
+    saveState(state);
+    showToast("✓ Confirmed " + obj.label);
+  }
+  $("edit-label-sheet").classList.add("hidden");
+});
+$("btn-edit-label-delete")?.addEventListener("click", () => {
+  if (Array.isArray(state.house.objects)) {
+    state.house.objects = state.house.objects.filter((o) => o.id !== editingObjId);
+    if (appMode !== "xr") diorama.sync(state);
+    saveState(state);
+    showToast("🗑️ Deleted label");
+  }
+  $("edit-label-sheet").classList.add("hidden");
 });
 $("btn-save-room").addEventListener("click", () => saveTaggedSpot($("custom-spot-name").value, "room"));
 $("btn-save-hide").addEventListener("click", () => saveTaggedSpot($("custom-spot-name").value, "hiding"));
@@ -1156,7 +1363,7 @@ function tickFrame(now, frame) {
       if (diagEl) {
         const flStr = (spatial.floorConfirmed || spatial.hasLocalFloor) ? spatial.floorY.toFixed(2) + "m" : "?";
         const retStr = reticle.visible ? "ON(" + reticleSurfaceLabel + ")" : "OFF";
-        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + spatial.planes.length + " · src:" + spatial.floorSource + " · err:" + (xrLastErr || "none");
+        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + (spatial.planes.length + spatial.walls.length) + " · src:" + spatial.floorSource + " · det:" + detector.status + " · objs:" + (state.house.objects || []).length + " · cam:" + detector.camSource + " · err:" + (xrLastErr || "none");
       }
     }
   } else {
@@ -1180,6 +1387,25 @@ function tickFrame(now, frame) {
         dirLight.intensity += (lum - dirLight.intensity) * 0.3;
       }
     } catch { xrLightProbe = null; }
+  }
+
+  // Run on-device ML object detector (~3 Hz, auto-pauses if fps < 20)
+  if ((appMode === "xr" && xrBasePlaced) || appMode === "camera") {
+    const dets = detector.maybeDetect({
+      now: performance.now(),
+      fps: appMode === "xr" ? xrFps : 30,
+      frame: appMode === "xr" ? frame : null,
+      refSpace: appMode === "xr" ? renderer.xr.getReferenceSpace() : null,
+      gl: appMode === "xr" ? renderer.getContext() : null,
+      videoEl: appMode === "camera" ? $("camera-video") : null,
+    });
+    if (dets && dets.length) liftDetectionsTo3D(dets);
+  }
+
+  // Project floating glass AR labels (~10 Hz)
+  if (performance.now() - arLabelsAt >= 100) {
+    arLabelsAt = performance.now();
+    updateFloatingLabels();
   }
 
   // Update spatial audio listener
@@ -1250,10 +1476,28 @@ function tickFrame(now, frame) {
             targetSurface = null; desiredSurf = null;
             const a = Math.random() * Math.PI * 2;
             petTarget.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6);
+          } else if (!petSurface && (state.house.objects || []).length > 0 && Math.random() < 0.42) {
+            // Semantic room behaviors: nap on couch/bed, peek around doorway, or sit by TV!
+            const objs = state.house.objects || [];
+            const pick = objs[Math.floor(Math.random() * objs.length)];
+            if (pick.type === "couch" || pick.type === "bed") {
+              const s = SpatialWorld.findRaisedSurfaceAt(state, pick.x, pick.z) || { id: pick.id, type: pick.type, label: pick.label, height: pick.height || 0.45, cx: pick.x, cz: pick.z, polygon: [{ x: pick.x - 0.4, z: pick.z - 0.3 }, { x: pick.x + 0.4, z: pick.z - 0.3 }, { x: pick.x + 0.4, z: pick.z + 0.3 }, { x: pick.x - 0.4, z: pick.z + 0.3 }] };
+              targetSurface = s; desiredSurf = s; petActivity = "napping";
+              petTarget.set(pick.x, s.height, pick.z);
+            } else if (pick.type === "doorway") {
+              targetSurface = null; desiredSurf = null; petActivity = "peeking";
+              petTarget.set(pick.x, 0, pick.z);
+            } else if (pick.type === "tv") {
+              targetSurface = null; desiredSurf = null; petActivity = "watching TV";
+              petTarget.set(pick.x, 0, pick.z + 0.45);
+            } else {
+              targetSurface = null; desiredSurf = null; petActivity = "";
+              petTarget.set(pick.x, 0, pick.z);
+            }
           } else if (!petSurface && raised.length > 0 && Math.random() < 0.22) {
             // Personality "favorite perch": deliberately hop onto a learned couch/table!
             const s = raised[Math.floor(Math.random() * raised.length)];
-            targetSurface = s; desiredSurf = s;
+            targetSurface = s; desiredSurf = s; petActivity = "perching";
             petTarget.set(s.cx, s.height, s.cz);
           } else if (state.house.zones.length > 1 && Math.random() < 0.62) {
             const zn = state.house.zones[Math.floor(Math.random() * state.house.zones.length)];
@@ -1333,6 +1577,8 @@ function tickFrame(now, frame) {
                 nx = push.x; nz = push.z;
               }
             }
+            const wc = SpatialWorld.resolveWallCollision(state, petPos.x, petPos.z, nx, nz);
+            nx = wc.x; nz = wc.z;
           }
           petPos.x = nx; petPos.z = nz;
           const desiredYaw = Math.atan2(dx, dz);
@@ -1440,6 +1686,14 @@ if ("serviceWorker" in navigator) {
 // ---- v1.1.0 UI: version badge, Safe AR toggle, debug log, problem sheet, update banner
 $("version-badge").textContent = "v" + APP_VERSION;
 $("settings-version").textContent = "LumiHome v" + APP_VERSION;
+$("toggle-ar-labels")?.addEventListener("change", (e) => {
+  showARLabels = !!e.target.checked;
+  updateFloatingLabels();
+});
+$("toggle-auto-det")?.addEventListener("change", (e) => {
+  detector.enabled = !!e.target.checked;
+  if (detector.enabled && detector.status === "off") detector.init().catch(() => {});
+});
 $("toggle-safe-ar").checked = safeAREnabled();
 $("toggle-safe-ar").addEventListener("change", (e) => {
   try { localStorage.setItem(SAFE_AR_KEY, e.target.checked ? "1" : "0"); } catch {}
@@ -1509,6 +1763,18 @@ window.__LUMI__ = {
   }),
   tossTreatOn: (x, z, surf) => tossTreat(new THREE.Vector3(x, 0, z), surf),
   getSurfaces: () => state.house.surfaces || [],
+  getObjects: () => state.house.objects || [],
+  getWalls: () => state.house.walls || [],
+  getRooms: () => state.house.rooms || [],
+  getDetectorStatus: () => ({ status: detector.status, cam: detector.camSource, enabled: detector.enabled }),
+  initDetector: () => detector.init(),
+  detectCanvas: (c) => { const d = detector.detectCanvas(c); liftDetectionsTo3D(d); return d; },
+  liftDetections: (d) => liftDetectionsTo3D(d),
+  addManualObject: (type, label, x, y, z) => {
+    const r = SpatialWorld.upsertObject(state, { type, label, source: "manual", confidence: 1.0, x, y, z });
+    diorama.sync(state); saveState(state); updateFloatingLabels(); return r;
+  },
+  assignRoom: (name, x, z) => { const r = SpatialWorld.assignRoom(state, name, x, z); saveState(state); return r; },
   getStats: () => ({
     name: state.pet.name,
     hatched: state.pet.hatched,
