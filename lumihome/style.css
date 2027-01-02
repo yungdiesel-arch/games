@@ -335,3 +335,30 @@ body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { backgro
 .ar-label-pill.manual { border-color: #6bffc8; background: rgba(6, 26, 34, 0.86); }
 .ar-label-pill .conf { color: var(--cyan); font-weight: 600; margin-left: 4px; font-size: 0.64rem; }
 .chip-accent { border-color: #6bffc8; color: #c7ffea; background: rgba(16, 56, 54, 0.82); }
+
+/* v1.5.0 Always-visible AR tools bar & Guided Scan Room coach */
+.ar-tools-bar {
+  display: flex; gap: 5px; justify-content: center; flex-wrap: nowrap;
+}
+.tool-chip {
+  flex: 1; padding: 6px 5px; border-radius: 12px;
+  border: 1px solid rgba(103, 243, 255, 0.34);
+  background: rgba(8, 16, 38, 0.86); color: #dff7ff;
+  font-family: inherit; font-size: 0.65rem; font-weight: 700;
+  white-space: nowrap; cursor: pointer;
+}
+.tool-chip.active { border-color: #6bffc8; color: #c7ffea; background: rgba(14, 52, 48, 0.9); }
+.scan-coach {
+  pointer-events: auto;
+  width: min(330px, 90vw); padding: 10px 13px; border-radius: 16px;
+  background: rgba(6, 14, 34, 0.92); border: 1px solid var(--cyan);
+  display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+}
+.scan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.76rem; font-weight: 800; color: #fff; }
+.scan-done-btn {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--cyan);
+  background: rgba(103, 243, 255, 0.2); color: #e8fcff; font-size: 0.7rem; font-weight: 700; cursor: pointer;
+}
+.scan-counts { font-size: 0.7rem; font-weight: 700; color: #6bffc8; }
+.scan-tip { font-size: 0.64rem; color: var(--muted); }

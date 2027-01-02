@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=1.4.0" />
+  <link rel="stylesheet" href="./style.css?v=1.5.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -30,11 +30,11 @@
           <div class="pet-badge-row">
             <span id="hud-name" class="pet-name">Lumi</span>
             <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v1.4.0</span>
+            <span id="version-badge" class="ver-pill" aria-label="App version">v1.5.0</span>
           </div>
           <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
         </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.4.0 · XR init…</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v1.5.0 · XR init…</div>
       </div>
 
       <div class="top-right">
@@ -57,6 +57,12 @@
         <div class="coach-row"><span class="coach-phone">📱</span><span id="floor-coach-txt">Sweep phone slowly over the floor…</span></div>
         <div class="coach-track"><div id="floor-coach-bar" class="coach-fill" style="width:15%"></div></div>
       </div>
+      <div id="scan-coach" class="scan-coach hidden">
+        <div class="scan-head"><span id="scan-step-txt">🧭 1/4 · Sweep slowly over the floor…</span><button id="btn-scan-done" class="scan-done-btn">Done</button></div>
+        <div id="scan-counts" class="scan-counts">Found: 0 floor · 0 couch · 0 table · 0 chair</div>
+        <div class="coach-track"><div id="scan-bar" class="coach-fill" style="width:5%"></div></div>
+        <div class="scan-tip">Tip: textured surfaces &amp; good light scan fastest</div>
+      </div>
       <div id="xr-place-bar" class="xr-place-bar hidden">
         <button id="btn-place-here" class="btn btn-primary btn-compact">📍 Place Here</button>
         <button id="btn-switch-cam" class="btn btn-secondary btn-compact">📷 Camera AR</button>
@@ -64,6 +70,13 @@
     </div>
 
     <footer class="hud-bottom">
+      <!-- Always-visible AR controls in House AR & Cam AR -->
+      <div id="ar-tools-bar" class="ar-tools-bar hidden">
+        <button id="btn-scan-room" class="tool-chip">🧭 Scan Room</button>
+        <button id="btn-move-portal" class="tool-chip">📍 Move Portal</button>
+        <button id="btn-rescan-room" class="tool-chip">🔄 Rescan</button>
+        <button id="btn-reset-map" class="tool-chip">♻️ Reset Map</button>
+      </div>
       <!-- Real-time Needs Strip -->
       <div class="needs-strip">
         <div class="need-item">
@@ -170,6 +183,7 @@
           <input id="edit-label-input" class="text-input" placeholder="Rename object…" maxlength="24" />
           <button id="btn-edit-label-save" class="btn btn-primary">✓ Confirm</button>
         </div>
+        <button id="btn-edit-label-hop" class="btn btn-primary">🐾 Go Here / Hop Up</button>
         <button id="btn-edit-label-delete" class="btn btn-secondary">🗑️ Delete Label</button>
       </div>
     </div>
@@ -210,6 +224,44 @@
       </div>
     </div>
 
+    <!-- Move Portal Confirmation Sheet -->
+    <div id="move-portal-sheet" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <h2>📍 Move Home Base Portal</h2>
+          <button id="btn-move-close" class="close-btn">✕</button>
+        </div>
+        <p class="note-txt">Re-place Lumi's portal bed at a new spot. Choose whether to realign your learned house map to the new spot or start fresh.</p>
+        <button id="btn-move-keep" class="btn btn-primary">📍 Move &amp; Keep Map</button>
+        <button id="btn-move-fresh" class="btn btn-secondary">✨ Move &amp; Start Fresh</button>
+      </div>
+    </div>
+
+    <!-- Rescan Room Confirmation Sheet -->
+    <div id="rescan-sheet" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <h2>🔄 Rescan Room</h2>
+          <button id="btn-rescan-close" class="close-btn">✕</button>
+        </div>
+        <p class="note-txt">Clears detected surfaces, walls, and floor lock, then restarts the guided Scan Room sweep.</p>
+        <label class="toggle-row"><input id="toggle-rescan-keep-manual" type="checkbox" checked /> <span><strong>Keep my manual labels</strong> (couches, doorways &amp; custom tags you placed yourself)</span></label>
+        <button id="btn-rescan-confirm" class="btn btn-primary">🔄 Clear &amp; Rescan Room</button>
+      </div>
+    </div>
+
+    <!-- Reset House Map Confirmation Sheet -->
+    <div id="reset-map-sheet" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <h2>♻️ Reset House Map</h2>
+          <button id="btn-reset-close" class="close-btn">✕</button>
+        </div>
+        <p class="note-txt">Wipes all learned floor tiles, surfaces, walls, rooms, and labels so you can map a new space. <strong>Keeps Lumi</strong>, growth stage, DNA, and memories.</p>
+        <button id="btn-reset-confirm" class="btn btn-primary">♻️ Reset House Map (Keep Pet)</button>
+      </div>
+    </div>
+
     <!-- Settings, Backup & Honest AR Info Sheet -->
     <div id="settings-sheet" class="sheet hidden">
       <div class="sheet-panel">
@@ -233,6 +285,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=1.4.0"></script>
+  <script type="module" src="./app.js?v=1.5.0"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ import { RoomObjectDetector } from "./detector.js";
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.5.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -99,6 +99,12 @@ homeRoot.add(portalBed);
 const diorama = new HouseDiorama3D(homeRoot);
 diorama.sync(state);
 
+// v1.5.0 Soft visible AR outlines on discovered surfaces (Floor / Couch / Table / Chair)
+const arSurfaceGroup = new THREE.Group();
+arSurfaceGroup.visible = false;
+homeRoot.add(arSurfaceGroup);
+let arSurfaceSig = "";
+
 // Active 3D Egg or Pet Rig
 let eggRig = null;
 let petRig = null;
@@ -130,6 +136,12 @@ let editingObjId = null;
 let arLabelsAt = 0;
 let petActivity = "";
 const _projV = new THREE.Vector3();
+
+// v1.5.0 Multi-ray hit-test grid, Guided Scan Room, and Cam AR Move Portal state
+let xrGridHitSources = [];
+let scanRoomActive = false;
+let scanRoomStartedAt = 0;
+let pendingCamPortalMove = false;
 
 // Tossed Star-Berry Treat
 const treatGroup = new THREE.Group();
@@ -236,6 +248,11 @@ function updateHUD() {
   }
   const pb = $("xr-place-bar");
   if (pb) pb.classList.toggle("hidden", !(appMode === "xr" && !xrBasePlaced));
+  const tb = $("ar-tools-bar");
+  if (tb) tb.classList.toggle("hidden", !(appMode === "xr" || appMode === "camera"));
+  const sr = $("btn-scan-room");
+  if (sr) sr.classList.toggle("hidden", appMode !== "xr");
+  arSurfaceGroup.visible = appMode === "xr" && xrBasePlaced;
 }
 
 // Camera AR (No-WebXR fallback using getUserMedia + optional gyro)
@@ -468,17 +485,32 @@ async function enterHouseXR(opts = {}) {
     if (detector.enabled) detector.init().catch(() => {});
     petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
 
-    // Hit-test source with entityTypes ['plane','point','mesh'] where supported
+    // Hit-test sources: center ray + 4 angled screen-grid rays (entityTypes plane+point) so surfaces build without plane-detection!
     xrHitTestSource = null;
+    xrGridHitSources = [];
     try {
       const viewerSpace = await withTimeout(session.requestReferenceSpace("viewer"), 4000, "viewer space");
-      try {
-        xrHitTestSource = await withTimeout(
-          session.requestHitTestSource({ space: viewerSpace, entityTypes: ["plane", "point", "mesh"] }),
-          5000, "hit-test"
-        );
-      } catch {
-        xrHitTestSource = await withTimeout(session.requestHitTestSource({ space: viewerSpace }), 5000, "hit-test");
+      const reqHit = async (space) => {
+        try { return await withTimeout(session.requestHitTestSource({ space, entityTypes: ["plane", "point"] }), 3500, "hit-test"); }
+        catch { return await withTimeout(session.requestHitTestSource({ space }), 3500, "hit-test"); }
+      };
+      xrHitTestSource = await reqHit(viewerSpace);
+      if (xrHitTestSource) xrGridHitSources.push(xrHitTestSource);
+      if (typeof window.XRRigidTransform === "function" && typeof viewerSpace.getOffsetReferenceSpace === "function") {
+        // 4 small angled rays around center (left, right, down, up)
+        const offsets = [
+          { x: 0, y: 0.10, z: 0, w: 0.995 },   // left ~11 deg
+          { x: 0, y: -0.10, z: 0, w: 0.995 },  // right ~11 deg
+          { x: -0.09, y: 0, z: 0, w: 0.996 },  // down ~10 deg
+          { x: 0.08, y: 0, z: 0, w: 0.997 },   // up ~9 deg
+        ];
+        for (const q of offsets) {
+          try {
+            const os = viewerSpace.getOffsetReferenceSpace(new window.XRRigidTransform({ x: 0, y: 0, z: 0 }, q));
+            const hs = await reqHit(os);
+            if (hs) xrGridHitSources.push(hs);
+          } catch {}
+        }
       }
     } catch (e) {
       dbg("Hit-test unavailable: " + errText(e), true);
@@ -530,7 +562,8 @@ async function enterHouseXR(opts = {}) {
 function onXREnded(session) {
   if (xrSession && xrSession !== session) return; // stale session
   clearTimeout(xrWatchdogTimer);
-  xrSession = null; xrHitTestSource = null; xrAnchor = null; xrLightProbe = null;
+  xrSession = null; xrHitTestSource = null; xrGridHitSources = []; xrAnchor = null; xrLightProbe = null;
+  stopScanRoom();
   document.body.classList.remove("in-xr");
   $("xr-diag")?.classList.add("hidden");
   $("xr-place-bar")?.classList.add("hidden");
@@ -633,7 +666,7 @@ function liftDetectionsTo3D(dets) {
       lx = clamp(lp.x, -2.5, 2.5); lz = clamp(lp.z, -2.5, 2.5); ly = 0;
     }
     const res = SpatialWorld.upsertObject(state, {
-      type: d.type, label: d.label, source: "auto", confidence: d.confidence,
+      type: d.type, label: d.label, source: "auto", fromML: true, confidence: d.confidence,
       x: lx, y: ly, z: lz,
     });
     if (res.isNew) {
@@ -740,6 +773,135 @@ function updateFloatingLabels() {
   for (const ch of Array.from(wrap.children)) {
     if (!seen.has(ch.dataset.oid)) ch.remove();
   }
+}
+
+function rebuildARSurfaceOutlines() {
+  const surfs = state.house.surfaces || [];
+  const sig = surfs.map((s) => s.id + ":" + s.type + ":" + (s.polygon?.length || 0) + ":" + Math.round((s.area || 0) * 10)).join("|");
+  if (sig === arSurfaceSig) return;
+  arSurfaceSig = sig;
+  while (arSurfaceGroup.children.length) arSurfaceGroup.remove(arSurfaceGroup.children[0]);
+
+  for (const s of surfs) {
+    if (!s.polygon || s.polygon.length < 3) continue;
+    const col = s.type === "couch" ? 0xffb266 : s.type === "table" ? 0xc58cff : s.type === "chair" ? 0x6bffc8 : 0x67f3ff;
+    const y = (s.height || 0) + 0.008;
+    const pts = s.polygon.map((p) => new THREE.Vector3(p.x, y, p.z));
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.LineLoop(lineGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: s.type === "floor" ? 0.35 : 0.85 }));
+    arSurfaceGroup.add(line);
+
+    if (s.type !== "floor") {
+      // Soft glowing translucent top outline fill so user clearly sees Couch / Table / Chair recognized!
+      const shape = new THREE.Shape(s.polygon.map((p) => new THREE.Vector2(p.x, -p.z)));
+      const fillGeo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+      const fill = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+      fill.position.y = y;
+      arSurfaceGroup.add(fill);
+    }
+  }
+}
+
+function startScanRoom() {
+  if (appMode !== "xr") {
+    showToast("Open House AR first to scan your room");
+    return;
+  }
+  scanRoomActive = true;
+  scanRoomStartedAt = performance.now();
+  $("scan-coach")?.classList.remove("hidden");
+  $("btn-scan-room")?.classList.add("active");
+  showToast("🧭 Sweep slowly over floor, couch, table & chairs!");
+}
+
+function stopScanRoom() {
+  scanRoomActive = false;
+  $("scan-coach")?.classList.add("hidden");
+  $("btn-scan-room")?.classList.remove("active");
+}
+
+function movePortal(startFresh = false) {
+  $("move-portal-sheet")?.classList.add("hidden");
+  if (startFresh) resetHouseMap(true);
+  if (appMode === "xr") {
+    xrBasePlaced = false;
+    xrAnchor = null;
+    homeRoot.visible = false;
+    reticle.visible = false;
+    arSurfaceGroup.visible = false;
+    updateHUD();
+    showToast(startFresh ? "✨ Tap new floor spot to start fresh!" : "📍 Tap new floor spot — map will realign!");
+  } else if (appMode === "camera") {
+    pendingCamPortalMove = true;
+    bannerEl.textContent = "📍 Tap anywhere on screen to move the portal";
+    bannerEl.classList.remove("hidden");
+    showToast("Tap anywhere to place Lumi's portal");
+  }
+}
+
+function rescanRoom(keepManual = true) {
+  $("rescan-sheet")?.classList.add("hidden");
+  state.house.surfaces = [];
+  state.house.walls = [];
+  if (keepManual) {
+    state.house.objects = (state.house.objects || []).filter((o) => o.source === "manual");
+  } else {
+    state.house.objects = [];
+  }
+  spatial.reset(spatial.refType);
+  arSurfaceSig = "";
+  rebuildARSurfaceOutlines();
+  petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
+  diorama.sync(state);
+  saveState(state);
+  updateFloatingLabels();
+  updateHUD();
+  if (appMode === "xr") {
+    $("floor-coach")?.classList.remove("hidden");
+    startScanRoom();
+    showToast(keepManual ? "🔄 Rescanning room (manual labels kept)" : "🔄 Rescanning room from scratch");
+  } else {
+    showToast("🔄 Cleared room surfaces");
+  }
+}
+
+function resetHouseMap(silent = false) {
+  $("reset-map-sheet")?.classList.add("hidden");
+  state.house = {
+    homeBaseAnchored: false,
+    petPos: { x: 0, z: 0 },
+    cells: { "0,0": { visits: 1, score: 2, obstacle: false, cover: false } },
+    trail: [{ x: 0, z: 0 }],
+    zones: [{ id: "home-base", name: "Home Base", x: 0, z: 0, kind: "base", visits: 1, score: 5, createdAt: Date.now() }],
+    surfaces: [],
+    walls: [],
+    objects: [],
+    rooms: [],
+  };
+  spatial.reset(spatial.refType);
+  arSurfaceSig = "";
+  rebuildARSurfaceOutlines();
+  petPos.set(0, 0, 0.02);
+  petTarget.copy(petPos);
+  petSurface = null; targetSurface = null; petHop = null;
+  diorama._lastSig = "";
+  diorama.sync(state);
+  saveState(state);
+  updateFloatingLabels();
+  updateHUD();
+  if (!silent) showToast("♻️ House map reset — " + state.pet.name + " is safe!");
+}
+
+function hopToObject(objId) {
+  const obj = (state.house.objects || []).find((o) => o.id === objId);
+  if (!obj) return;
+  $("edit-label-sheet")?.classList.add("hidden");
+  const s = SpatialWorld.findRaisedSurfaceAt(state, obj.x, obj.z) || ((obj.height || 0) >= 0.25
+    ? { id: obj.id, type: obj.type, label: obj.label, height: obj.height, cx: obj.x, cz: obj.z, polygon: [{ x: obj.x - 0.35, z: obj.z - 0.3 }, { x: obj.x + 0.35, z: obj.z - 0.3 }, { x: obj.x + 0.35, z: obj.z + 0.3 }, { x: obj.x - 0.35, z: obj.z + 0.3 }] }
+    : null);
+  targetSurface = s;
+  petTarget.set(obj.x, s ? s.height : 0, obj.z);
+  showToast(s ? "🐾 " + state.pet.name + " is hopping onto " + obj.label + "!" : "🐾 " + state.pet.name + " is heading to " + obj.label + "!");
 }
 
 function placeHomeBaseInFront() {
@@ -987,6 +1149,13 @@ function handleTap(clientX, clientY) {
     floorPlane.constant = -homeRoot.position.y;
     const hitPt = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(floorPlane, hitPt)) {
+      if (pendingCamPortalMove && appMode === "camera") {
+        pendingCamPortalMove = false;
+        homeRoot.position.set(clamp(hitPt.x, -1.2, 1.2), homeRoot.position.y, clamp(hitPt.z, -1.4, 0.8));
+        bannerEl.classList.add("hidden");
+        showToast("📍 Portal moved!");
+        return;
+      }
       const localPt = homeRoot.worldToLocal(hitPt.clone());
       if (pendingLabel) { applyPendingLabelAt(localPt); return; }
       localPt.x = clamp(localPt.x, -2.2, 2.2);
@@ -1130,6 +1299,19 @@ $("btn-edit-label-save")?.addEventListener("click", () => {
   }
   $("edit-label-sheet").classList.add("hidden");
 });
+$("btn-edit-label-hop")?.addEventListener("click", () => hopToObject(editingObjId));
+$("btn-scan-room")?.addEventListener("click", () => scanRoomActive ? stopScanRoom() : startScanRoom());
+$("btn-scan-done")?.addEventListener("click", stopScanRoom);
+$("btn-move-portal")?.addEventListener("click", () => $("move-portal-sheet").classList.remove("hidden"));
+$("btn-move-close")?.addEventListener("click", () => $("move-portal-sheet").classList.add("hidden"));
+$("btn-move-keep")?.addEventListener("click", () => movePortal(false));
+$("btn-move-fresh")?.addEventListener("click", () => movePortal(true));
+$("btn-rescan-room")?.addEventListener("click", () => $("rescan-sheet").classList.remove("hidden"));
+$("btn-rescan-close")?.addEventListener("click", () => $("rescan-sheet").classList.add("hidden"));
+$("btn-rescan-confirm")?.addEventListener("click", () => rescanRoom(!!$("toggle-rescan-keep-manual")?.checked));
+$("btn-reset-map")?.addEventListener("click", () => $("reset-map-sheet").classList.remove("hidden"));
+$("btn-reset-close")?.addEventListener("click", () => $("reset-map-sheet").classList.add("hidden"));
+$("btn-reset-confirm")?.addEventListener("click", () => resetHouseMap(false));
 $("btn-edit-label-delete")?.addEventListener("click", () => {
   if (Array.isArray(state.house.objects)) {
     state.house.objects = state.house.objects.filter((o) => o.id !== editingObjId);
@@ -1307,28 +1489,57 @@ function tickFrame(now, frame) {
       }
     }
 
-    // 1b. Hit-test (every frame before placement, and ~4x/sec in background after placement for floor auto-calibration!)
-    if (xrHitTestSource && refSpace && (!xrBasePlaced || pnow2 - xrBgHitAt >= 250)) {
+    // 1b. Multi-ray Hit-Test Surface Mapping (works even when WebXR plane-detection is unsupported!)
+    const hitInterval = scanRoomActive ? 140 : 220;
+    if (xrGridHitSources.length > 0 && refSpace && (!xrBasePlaced || pnow2 - xrBgHitAt >= hitInterval)) {
       if (xrBasePlaced) xrBgHitAt = pnow2;
-      const hits = frame.getHitTestResults(xrHitTestSource);
-      xrLastHitCount = hits.length;
-      if (hits.length > 0) {
-        lastHitResult = hits[0];
-        const pose = lastHitResult.getPose(refSpace);
-        if (pose) {
-          const hr = spatial.observeHit(pose.transform.matrix, _camWorld.y);
+      let totalHits = 0;
+      let centerHitPose = null;
+      let centerHr = null;
+      let newlyDiscovered = null;
+
+      for (let i = 0; i < xrGridHitSources.length; i++) {
+        const src = xrGridHitSources[i];
+        let hits = [];
+        try { hits = frame.getHitTestResults(src); } catch { continue; }
+        totalHits += hits.length;
+        if (hits.length > 0) {
+          const pose = hits[0].getPose(refSpace);
+          if (!pose) continue;
+          const hr = spatial.addHitPoint(pose.transform.matrix, _camWorld.y);
           if (hr.recalibrated && xrBasePlaced) recalibrateFloor(hr.floorY, "hit");
-          if (!xrBasePlaced) {
-            reticle.visible = true;
-            reticle.matrix.fromArray(pose.transform.matrix);
-            const pulse = 0.92 + Math.sin(t * 5) * 0.08;
-            retRing.scale.set(pulse, pulse, pulse);
-            updateSurfacePill(hr.hitType, hr.hitLabel);
-          }
+          if (hr.discovered) newlyDiscovered = hr.discovered;
+          if (i === 0) { lastHitResult = hits[0]; centerHitPose = pose; centerHr = hr; }
         }
-      } else if (!xrBasePlaced) {
-        reticle.visible = false;
       }
+      xrLastHitCount = totalHits;
+
+      if (newlyDiscovered) {
+        if (xrBasePlaced) {
+          spatial.syncToHouseMemory(state, homeRoot);
+          rebuildARSurfaceOutlines();
+          saveState(state);
+        }
+        showToast(iconForType(newlyDiscovered.type) + " Found a " + newlyDiscovered.label + " (" + newlyDiscovered.height.toFixed(2) + " m)!");
+      }
+
+      if (!xrBasePlaced) {
+        if (centerHitPose && centerHr) {
+          reticle.visible = true;
+          reticle.matrix.fromArray(centerHitPose.transform.matrix);
+          const pulse = 0.92 + Math.sin(t * 5) * 0.08;
+          retRing.scale.set(pulse, pulse, pulse);
+          updateSurfacePill(centerHr.hitType, centerHr.hitLabel);
+        } else {
+          reticle.visible = false;
+        }
+      }
+    }
+
+    if (xrBasePlaced && pnow2 - xrSurfSyncAt >= 1200) {
+      xrSurfSyncAt = pnow2;
+      spatial.syncToHouseMemory(state, homeRoot);
+      rebuildARSurfaceOutlines();
     }
 
     // 1c. Live center-aim surface preview pill once Home Base is placed
@@ -1361,9 +1572,30 @@ function tickFrame(now, frame) {
       }
       const diagEl = $("xr-diag");
       if (diagEl) {
+        const sc = spatial.getSurfaceCounts();
+        if (scanRoomActive) {
+          const elapsed = (pnow2 - scanRoomStartedAt) * 0.001;
+          const pct = Math.min(100, Math.round((elapsed / 20) * 100));
+          const sb = $("scan-bar"); if (sb) sb.style.width = pct + "%";
+          const st = $("scan-step-txt");
+          if (st) {
+            st.textContent = elapsed < 5 ? "🧭 1/4 · Sweep slowly over the FLOOR…"
+              : elapsed < 10 ? "🧭 2/4 · Point at the COUCH seat & sweep across…"
+              : elapsed < 15 ? "🧭 3/4 · Point at a TABLE top or desk…"
+              : "🧭 4/4 · Point at a CHAIR or doorway…";
+          }
+          const cnt = $("scan-counts");
+          if (cnt) cnt.textContent = "Found: " + sc.floor + " floor · " + sc.couch + " couch · " + sc.table + " table · " + sc.chair + " chair";
+          if (elapsed >= 20) {
+            stopScanRoom();
+            showToast("✨ Room scan done! Found " + sc.total + " surface(s).");
+          }
+        }
         const flStr = (spatial.floorConfirmed || spatial.hasLocalFloor) ? spatial.floorY.toFixed(2) + "m" : "?";
         const retStr = reticle.visible ? "ON(" + reticleSurfaceLabel + ")" : "OFF";
-        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + (spatial.planes.length + spatial.walls.length) + " · src:" + spatial.floorSource + " · det:" + detector.status + " · objs:" + (state.house.objects || []).length + " · cam:" + detector.camSource + " · err:" + (xrLastErr || "none");
+        const planeStr = spatial.planesSupported === false ? "unsupported" : String(spatial.planes.length + spatial.walls.length);
+        const surfStr = sc.floor + "F/" + sc.couch + "C/" + sc.table + "T/" + sc.chair + "Ch";
+        diagEl.textContent = "v" + APP_VERSION + " · " + xrFps + "fps · f:" + xrFrames + " · hits:" + xrLastHitCount + " · hitpts:" + spatial.hitPointCount + " · surf:" + surfStr + " · ret:" + retStr + " · base:" + (xrBasePlaced ? "YES" : "NO") + " · floor:" + flStr + " · planes:" + planeStr + " · src:" + spatial.floorSource + " · det:" + detector.status + " · objs:" + (state.house.objects || []).length + " · cam:" + detector.camSource + " · err:" + (xrLastErr || "none");
       }
     }
   } else {
@@ -1494,7 +1726,7 @@ function tickFrame(now, frame) {
               targetSurface = null; desiredSurf = null; petActivity = "";
               petTarget.set(pick.x, 0, pick.z);
             }
-          } else if (!petSurface && raised.length > 0 && Math.random() < 0.22) {
+          } else if (!petSurface && raised.length > 0 && Math.random() < 0.55) {
             // Personality "favorite perch": deliberately hop onto a learned couch/table!
             const s = raised[Math.floor(Math.random() * raised.length)];
             targetSurface = s; desiredSurf = s; petActivity = "perching";
@@ -1706,7 +1938,7 @@ $("btn-switch-cam")?.addEventListener("click", enterCameraAR);
 $("btn-problem-safe").addEventListener("click", () => { hideARProblem(); enterHouseXR({ safe: true }); });
 
 // Prevent DOM overlay HUD taps from firing WebXR 'select'
-for (const sel of [".hud-top", ".hud-bottom", "#xr-place-bar", "#update-banner", ".sheet"]) {
+for (const sel of [".hud-top", ".hud-bottom", "#xr-place-bar", "#scan-coach", "#ar-tools-bar", "#update-banner", ".sheet"]) {
   document.querySelectorAll(sel).forEach((el) => {
     el.addEventListener("beforexrselect", (e) => e.preventDefault());
   });
@@ -1775,6 +2007,14 @@ window.__LUMI__ = {
     diorama.sync(state); saveState(state); updateFloatingLabels(); return r;
   },
   assignRoom: (name, x, z) => { const r = SpatialWorld.assignRoom(state, name, x, z); saveState(state); return r; },
+  startScanRoom,
+  stopScanRoom,
+  movePortal,
+  rescanRoom,
+  resetHouseMap,
+  hopToObject,
+  triggerWanderNow: () => { wanderTimer = 0; },
+  getSurfaceCounts: () => spatial.getSurfaceCounts(),
   getStats: () => ({
     name: state.pet.name,
     hatched: state.pet.hatched,
