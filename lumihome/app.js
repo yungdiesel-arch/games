@@ -18,7 +18,7 @@ import { FetchBall, BALL_R, swipeToThrow, fetchSkill, houseBounds } from "./fetc
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.2";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -58,14 +58,11 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
 {
@@ -341,6 +338,7 @@ async function enterCameraAR() {
   homeRoot.visible = true;
   reticle.visible = false;
   orbitYaw = 0.0; orbitPitch = 0.24; orbitDist = 1.24;
+  saveLastMode("camera");
   setModeButtons("mode-camera");
 
   if (!camPrevClear) {
@@ -377,11 +375,19 @@ async function enterCameraAR() {
   updateHUD();
 }
 
+const LAST_MODE_KEY = "lumihome_last_mode";
+let lastSavedMode = (() => { try { return localStorage.getItem(LAST_MODE_KEY) || "home"; } catch { return "home"; } })();
+function saveLastMode(m) {
+  lastSavedMode = m;
+  try { localStorage.setItem(LAST_MODE_KEY, m); } catch {}
+}
+
 // Mode Switching
-function enterPhoneHome() {
+function enterPhoneHome(opts = {}) {
   stopXR();
   stopCamera();
   appMode = "home";
+  if (!opts || !opts.silent) saveLastMode("home");
   roomImg.classList.add("hidden");
   diorama.setVisible(true);
   diorama.sync(state);
@@ -398,6 +404,7 @@ function enterRoomPreview() {
   stopXR();
   stopCamera();
   appMode = "preview";
+  saveLastMode("preview");
   roomImg.classList.remove("hidden");
   diorama.setVisible(false);
   homeRoot.position.set(0, -0.44, 0.2);
@@ -437,6 +444,10 @@ let xrFailReason = "";
 let xrPrevClear = null;
 let xrLightProbe = null;
 const SAFE_AR_KEY = "lumihome_safe_ar";
+let xrSupported = null;
+if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
+  navigator.xr.isSessionSupported("immersive-ar").then((ok) => { xrSupported = !!ok; }).catch(() => { xrSupported = null; });
+}
 
 function safeAREnabled() {
   try { return localStorage.getItem(SAFE_AR_KEY) === "1"; } catch { return false; }
@@ -465,15 +476,14 @@ async function enterHouseXR(opts = {}) {
   xrStarting = true;
   xrFailReason = "";
   try {
-    let ok = false;
-    try { ok = await withTimeout(navigator.xr.isSessionSupported("immersive-ar"), 6000, "AR support check"); } catch (e) { dbg(errText(e), true); }
-    if (!ok) {
+    if (xrSupported === false) {
       showToast("This browser doesn't support WebXR AR — opening Room AR Preview");
       return enterRoomPreview();
     }
 
     // Depth sensing is deliberately NOT requested (see note above).
     // Safe AR: only hit-test + DOM overlay.
+    // Call requestSession synchronously (no awaits before it!) so Chrome preserves transient user activation.
     const attempts = safe
       ? [{ requiredFeatures: ["hit-test"], optionalFeatures: ["local-floor", "dom-overlay"], domOverlay: { root: overlayEl } },
          { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay"], domOverlay: { root: overlayEl } },
@@ -485,14 +495,17 @@ async function enterHouseXR(opts = {}) {
 
     let lastErr = null;
     xrSession = null;
-    for (const init of attempts) {
+    dbg("requestSession immersive-ar " + (safe ? "[Safe AR] " : "") + JSON.stringify(attempts[0].optionalFeatures || []));
+    const firstPromise = navigator.xr.requestSession("immersive-ar", attempts[0]);
+    for (let i = 0; i < attempts.length; i++) {
       try {
-        dbg("requestSession immersive-ar " + (safe ? "[Safe AR] " : "") + JSON.stringify(init.optionalFeatures || []));
-        xrSession = await navigator.xr.requestSession("immersive-ar", init);
+        if (i > 0) dbg("requestSession fallback #" + i + " " + JSON.stringify(attempts[i].optionalFeatures || []));
+        xrSession = await (i === 0 ? firstPromise : navigator.xr.requestSession("immersive-ar", attempts[i]));
         break;
       } catch (e) {
         lastErr = e;
         dbg("requestSession failed: " + errText(e), true);
+        if (e && (e.name === "SecurityError" || e.name === "NotAllowedError")) break;
       }
     }
     if (!xrSession) throw lastErr || new Error("Could not start AR session");
@@ -535,12 +548,12 @@ async function enterHouseXR(opts = {}) {
       if (xrHitTestSource) xrGridHitSources.push(xrHitTestSource);
       if (typeof window.XRRay === "function") {
         const dirs = [
-          { x: 0, y: -0.16, z: -1 }, // slight downward ray for floor & seat surfaces
-          { x: 0.15, y: -0.05, z: -1 }, // slight right ray
+          { x: 0, y: -0.16, z: -1, w: 0 }, // slight downward ray for floor & seat surfaces
+          { x: 0.15, y: -0.05, z: -1, w: 0 }, // slight right ray
         ];
         for (const d of dirs) {
           try {
-            const ray = new window.XRRay({ x: 0, y: 0, z: 0 }, d);
+            const ray = new window.XRRay({ x: 0, y: 0, z: 0, w: 1 }, d);
             const hs = await withTimeout(session.requestHitTestSource({ space: viewerSpace, offsetRay: ray }), 2500, "offset hit-test");
             if (hs) xrGridHitSources.push(hs);
           } catch {}
@@ -553,7 +566,10 @@ async function enterHouseXR(opts = {}) {
 
     xrLightProbe = null;
     if (!safe && typeof session.requestLightProbe === "function") {
-      session.requestLightProbe().then((p) => { xrLightProbe = p; }).catch(() => { xrLightProbe = null; });
+      try {
+        const lp = session.requestLightProbe();
+        if (lp && typeof lp.then === "function") lp.then((p) => { xrLightProbe = p; }).catch(() => { xrLightProbe = null; });
+      } catch { xrLightProbe = null; }
     }
 
     appMode = "xr";
@@ -579,6 +595,7 @@ async function enterHouseXR(opts = {}) {
     homeRoot.visible = false;
     reticle.visible = false;
     document.body.classList.add("in-xr");
+    saveLastMode("xr");
     setModeButtons("mode-xr");
     updateHUD();
     dbg("AR session started (" + refType + (safe ? ", Safe AR" : "") + ", features: " + ((session.enabledFeatures || []).join(",") || "n/a") + ")");
@@ -609,7 +626,7 @@ function onXREnded(session) {
   if (xrPrevClear) { renderer.setClearColor(xrPrevClear.color, xrPrevClear.alpha); xrPrevClear = null; }
   try { renderer.xr.setFramebufferScaleFactor(1); } catch {}
   dbg("AR session ended" + (xrFailReason ? " (watchdog: " + xrFailReason + ")" : ""));
-  enterPhoneHome();
+  enterPhoneHome({ silent: true });
   if (xrFailReason) {
     const reason = xrFailReason;
     xrFailReason = "";
@@ -653,6 +670,14 @@ function setModeButtons(activeId) {
   for (const id of ["mode-home", "mode-xr", "mode-camera", "mode-preview"]) {
     const el = $(id);
     if (el) el.classList.toggle("active", id === activeId);
+  }
+  const arPill = $("btn-enter-ar");
+  if (arPill) {
+    const inXR = activeId === "mode-xr";
+    arPill.classList.toggle("hidden", inXR);
+    const resume = !inXR && lastSavedMode === "xr";
+    arPill.textContent = resume ? "✦ Resume AR" : "✦ Enter AR";
+    arPill.classList.toggle("resume-glow", resume);
   }
 }
 
@@ -1799,7 +1824,8 @@ function openJournalSheet() {
 
 // Wire Buttons
 $("mode-home").addEventListener("click", enterPhoneHome);
-$("mode-xr").addEventListener("click", enterHouseXR);
+$("mode-xr").addEventListener("click", () => enterHouseXR());
+$("btn-enter-ar")?.addEventListener("click", () => { closeFabMenus(); enterHouseXR(); });
 $("mode-camera")?.addEventListener("click", enterCameraAR);
 $("mode-preview").addEventListener("click", enterRoomPreview);
 
@@ -2055,8 +2081,12 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
 
-// Startup
-enterPhoneHome();
+// Startup (restore Room preview directly; auto-offer Resume AR pill if last mode was House AR)
+if (lastSavedMode === "preview") {
+  enterRoomPreview();
+} else {
+  enterPhoneHome({ silent: true });
+}
 if (loaded.away) {
   showToast(loaded.away.summary);
 }

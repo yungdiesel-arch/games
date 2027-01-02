@@ -41,7 +41,7 @@ html, body {
   pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
 }
 #ar-overlay > * { pointer-events: none; }
-#ar-overlay .pet-badge, #ar-overlay .icon-row, #ar-overlay .minimap-wrap, #ar-overlay #xr-place-bar, #ar-overlay #update-banner, #ar-overlay .hud-bottom > *, #ar-overlay .sheet, #ar-overlay .sheet * { pointer-events: auto; }
+#ar-overlay .pet-badge, #ar-overlay .icon-row, #ar-overlay .minimap-wrap, #ar-overlay #xr-place-bar, #ar-overlay #update-banner, #ar-overlay .hud-bottom > *, #ar-overlay .sheet, #ar-overlay .sheet *, #ar-overlay .fab-menu, #ar-overlay .fab-menu *, #ar-overlay .enter-ar-pill { pointer-events: auto; }
 
 /* Top HUD */
 .hud-top {
@@ -490,8 +490,24 @@ body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { backgro
 /* Bottom floating dock: ONE center Paw FAB + ONE corner ⋯ button */
 .fab-dock {
   position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
-  display: flex; justify-content: center; align-items: center;
+  display: flex; justify-content: center; align-items: center; gap: 10px;
   pointer-events: none; z-index: 26;
+}
+.enter-ar-pill {
+  pointer-events: auto; height: 46px; padding: 0 18px; border-radius: 999px;
+  border: 1.5px solid rgba(103, 243, 255, 0.55);
+  background: linear-gradient(135deg, rgba(18, 42, 76, 0.78), rgba(68, 44, 128, 0.76));
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 16px rgba(103, 243, 255, 0.22);
+  color: #f4fbff; font-family: inherit; font-size: 0.86rem; font-weight: 800;
+  letter-spacing: 0.01em; white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.enter-ar-pill:active { transform: scale(0.95); }
+.enter-ar-pill.resume-glow {
+  border-color: rgba(103, 243, 255, 0.88);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 22px rgba(103, 243, 255, 0.42);
 }
 .paw-fab {
   pointer-events: auto; width: 60px; height: 60px; border-radius: 999px;
@@ -516,7 +532,7 @@ body.in-xr, body.in-xr #gl-canvas, body.in-cam, body.in-cam #gl-canvas { backgro
 
 /* Compact Pop-Up Menus for Paw & ⋯ */
 .fab-menu {
-  position: fixed; z-index: 28; border-radius: 20px;
+  pointer-events: auto; position: fixed; z-index: 28; border-radius: 20px;
   background: rgba(9, 16, 36, 0.88); border: 1px solid rgba(130, 195, 255, 0.26);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55); padding: 10px;

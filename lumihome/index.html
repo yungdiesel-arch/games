@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.2.1" />
+  <link rel="stylesheet" href="./style.css?v=2.2.2" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -42,7 +42,7 @@
           </span>
           <span id="hud-name" class="chip-name">Lumi</span>
         </button>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.2.1 · XR</div>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.2.2 · XR</div>
       </div>
 
       <div id="minimap-wrap" class="minimap-wrap hidden" title="House Map">
@@ -111,6 +111,7 @@
     </div>
 
     <div class="fab-dock">
+      <button id="btn-enter-ar" class="enter-ar-pill" aria-label="Enter House AR">✦ Enter AR</button>
       <button id="btn-paw-fab" class="paw-fab" aria-label="Pet actions" aria-expanded="false">🐾</button>
       <button id="btn-more-fab" class="more-fab" aria-label="More options" aria-expanded="false">⋯</button>
     </div>
@@ -215,7 +216,7 @@
           <div class="need-item"><div class="need-head"><span>💛 Love</span><span id="val-affection">86%</span></div><div class="need-bar"><div id="bar-affection" class="need-fill fill-affection" style="width:86%"></div></div></div>
         </div>
         <p id="prof-dna" class="note-txt"></p>
-        <p class="note-txt" style="font-size:11px;opacity:.7;">Version <span id="version-badge">v2.2.1</span> · <span id="hud-stage">Baby</span> · <span id="hud-mood">Happy</span> · <span id="fetch-counter">🎾 0 fetches</span></p>
+        <p class="note-txt" style="font-size:11px;opacity:.7;">Version <span id="version-badge">v2.2.2</span> · <span id="hud-stage">Baby</span> · <span id="hud-mood">Happy</span> · <span id="fetch-counter">🎾 0 fetches</span></p>
         <div class="input-row">
           <input id="rename-input" class="text-input" placeholder="Rename your pet…" maxlength="18" />
           <button id="btn-rename-save" class="btn btn-primary">Save Name</button>
@@ -313,6 +314,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=2.2.1"></script>
+  <script type="module" src="./app.js?v=2.2.2"></script>
 </body>
 </html>
