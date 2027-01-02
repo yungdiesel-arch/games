@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=2.1.0" />
+  <link rel="stylesheet" href="./style.css?v=2.2.0" />
 </head>
 <body>
   <video id="camera-video" class="hidden" autoplay playsinline muted></video>
@@ -30,107 +30,90 @@
       <div class="guide-arrow-txt"><strong id="guide-target-lbl">Couch</strong><span id="guide-dist">1.4 m away · Follow Lumi</span></div>
       <button id="btn-guide-stop" class="scan-done-btn">Done</button>
     </div>
-    <header class="hud-top">
-      <div class="top-left">
-        <div id="btn-profile" class="pet-badge" role="button" tabindex="0">
-          <div class="pet-badge-row">
-            <span id="hud-name" class="pet-name">Lumi</span>
-            <span id="hud-stage" class="stage-pill">Star-Egg</span>
-            <span id="version-badge" class="ver-pill" aria-label="App version">v2.1.0</span>
-          </div>
-          <div id="hud-mood" class="pet-mood">🥚 Tap egg 3× to hatch</div>
-        </div>
-        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.1.0 · XR init…</div>
+    <header class="hud-top-clean">
+      <div class="top-left-clean">
+        <button id="btn-profile" class="pet-chip-mini" aria-label="Companion Profile">
+          <span class="needs-ring-wrap" aria-hidden="true">
+            <svg class="needs-ring-svg" viewBox="0 0 36 36">
+              <circle class="ring-bg" cx="18" cy="18" r="15" />
+              <circle id="needs-ring-arc" class="ring-fg" cx="18" cy="18" r="15" stroke-dasharray="94.2" stroke-dashoffset="10" />
+            </svg>
+            <span id="hud-mood-emoji" class="chip-emoji">✨</span>
+          </span>
+          <span id="hud-name" class="chip-name">Lumi</span>
+        </button>
+        <div id="xr-diag" class="xr-diag hidden" aria-live="off">v2.2.0 · XR</div>
       </div>
 
-      <div class="top-right">
-        <div class="icon-row">
-          <button id="btn-audio" class="icon-btn" title="Sound" aria-label="Toggle Sound">🔊</button>
-          <button id="btn-my-home" class="icon-btn" title="My Home Inventory" aria-label="My Home">🏠</button>
-          <button id="btn-journal" class="icon-btn" title="Memories Journal" aria-label="Journal">📖</button>
-          <button id="btn-settings" class="icon-btn" title="Backup & Info" aria-label="Settings">⚙️</button>
-        </div>
-        <div id="minimap-wrap" class="minimap-wrap" title="House Map (Tap to Tag Spot)">
-          <canvas id="minimap-canvas" width="220" height="220"></canvas>
-          <div id="minimap-lbl" class="minimap-lbl">House Map · 0.2 m²</div>
-        </div>
+      <div id="minimap-wrap" class="minimap-wrap hidden" title="House Map">
+        <canvas id="minimap-canvas"></canvas>
+        <div id="minimap-lbl" class="minimap-lbl">0.2 m²</div>
       </div>
     </header>
 
-    <div class="center-stack">
-      <div id="center-banner" class="center-banner">🌀 Tap the glowing Star-Egg 3 times to hatch your companion!</div>
+    <div class="top-banners">
+      <div id="center-banner" class="center-banner hidden">🌀 Tap the Star-Egg 3× to hatch</div>
       <div id="surface-pill" class="surface-pill hidden">Floor</div>
       <div id="floor-coach" class="floor-coach hidden">
-        <div class="coach-row"><span class="coach-phone">📱</span><span id="floor-coach-txt">Sweep phone slowly over the floor…</span></div>
+        <div class="coach-row"><span class="coach-phone">📱</span><span id="floor-coach-txt">Move phone slowly over the floor…</span></div>
         <div class="coach-track"><div id="floor-coach-bar" class="coach-fill" style="width:15%"></div></div>
       </div>
       <div id="scan-coach" class="scan-coach hidden">
-        <div class="scan-head"><span id="scan-step-txt">🧭 1/4 · Sweep slowly over the floor…</span><button id="btn-scan-done" class="scan-done-btn">Done</button></div>
+        <div class="scan-head"><span id="scan-step-txt">🔍 Scanning home…</span><button id="btn-scan-done" class="scan-done-btn">Done</button></div>
         <div id="scan-counts" class="scan-counts">0 objects · 0 rooms</div>
         <div class="coach-track"><div id="scan-bar" class="coach-fill" style="width:5%"></div></div>
-        <div id="scan-tip" class="scan-tip">Pan slowly across furniture, walls &amp; doorways · People are never saved</div>
+        <div id="scan-tip" class="scan-tip">Pan slowly across furniture &amp; doorways · People are never saved</div>
       </div>
       <div id="xr-place-bar" class="xr-place-bar hidden">
         <button id="btn-place-here" class="btn btn-primary btn-compact">📍 Place Here</button>
-        <button id="btn-switch-cam" class="btn btn-secondary btn-compact">📷 Camera AR</button>
+        <button id="btn-switch-cam" class="btn btn-secondary btn-compact">📷 Cam AR</button>
       </div>
     </div>
 
-    <footer class="hud-bottom">
-      <!-- Always-visible AR controls in House AR & Cam AR -->
-      <div id="ar-tools-bar" class="ar-tools-bar hidden">
-        <button id="btn-scan-room" class="tool-chip">🔍 Scan Home</button>
-        <button id="btn-my-home-ar" class="tool-chip">🏠 My Home</button>
-        <button id="btn-move-portal" class="tool-chip">📍 Move Portal</button>
-        <button id="btn-rescan-room" class="tool-chip">🔄 Rescan</button>
-        <button id="btn-reset-map" class="tool-chip">♻️ Reset Map</button>
-      </div>
-      <!-- v2.1.0 Play bar: Fetch + Come (+ optional voice) in Phone Home, House AR, Cam AR & Room -->
-      <div id="play-bar" class="play-bar">
-        <button id="btn-fetch" class="play-chip">🎾 Fetch</button>
-        <button id="btn-come" class="play-chip">🐾 Come</button>
-        <button id="btn-voice" class="play-chip voice-chip" title="Voice commands (optional)">🎙️ Voice</button>
-        <span id="fetch-counter" class="fetch-counter">🎾 0 fetches</span>
-      </div>
-      <div id="fetch-hint" class="fetch-hint hidden">🎾 Swipe up to throw the glowing ball!</div>
+    <div id="fetch-hint" class="fetch-hint-subtle hidden">🎾 Swipe up to throw</div>
 
-      <!-- Real-time Needs Strip -->
-      <div class="needs-strip">
-        <div class="need-item">
-          <div class="need-head"><span>🍓 Food</span><span id="val-hunger">88%</span></div>
-          <div class="need-bar"><div id="bar-hunger" class="need-fill fill-hunger" style="width:88%"></div></div>
-        </div>
-        <div class="need-item">
-          <div class="need-head"><span>⚡ Energy</span><span id="val-energy">92%</span></div>
-          <div class="need-bar"><div id="bar-energy" class="need-fill fill-energy" style="width:92%"></div></div>
-        </div>
-        <div class="need-item">
-          <div class="need-head"><span>🎾 Fun</span><span id="val-fun">84%</span></div>
-          <div class="need-bar"><div id="bar-fun" class="need-fill fill-fun" style="width:84%"></div></div>
-        </div>
-        <div class="need-item">
-          <div class="need-head"><span>💛 Love</span><span id="val-affection">86%</span></div>
-          <div class="need-bar"><div id="bar-affection" class="need-fill fill-affection" style="width:86%"></div></div>
-        </div>
-      </div>
+    <!-- Bottom-center Paw FAB + compact action menu -->
+    <div id="paw-menu" class="fab-menu paw-menu hidden" role="menu">
+      <button id="btn-feed" class="fab-item" role="menuitem"><span>🍓</span>Feed</button>
+      <button id="btn-fetch" class="fab-item" role="menuitem"><span>🎾</span>Fetch</button>
+      <button id="btn-come" class="fab-item" role="menuitem"><span>🐾</span>Come</button>
+      <button id="btn-pet" class="fab-item" role="menuitem"><span>💛</span>Pet</button>
+      <button id="btn-hide" class="fab-item" role="menuitem"><span>🙈</span>Hide &amp; Seek</button>
+      <button id="btn-walk" class="fab-item" role="menuitem"><span>🧭</span>Explore</button>
+    </div>
 
-      <!-- Mode Switcher: Phone Home vs WebXR House AR vs Camera AR (No WebXR) vs Room Preview -->
-      <div class="mode-bar">
-        <button id="mode-home" class="mode-chip active">🏠 Home</button>
-        <button id="mode-xr" class="mode-chip">✦ House AR</button>
-        <button id="mode-camera" class="mode-chip">📷 Cam AR</button>
-        <button id="mode-preview" class="mode-chip">🛋️ Room</button>
+    <!-- Bottom-right ⋯ Menu (everything else, zero duplicates) -->
+    <div id="more-menu" class="fab-menu more-menu hidden" role="menu">
+      <div class="more-section">Home &amp; Scan</div>
+      <div class="more-grid">
+        <button id="btn-scan-room" class="more-btn">🔍 Scan Home</button>
+        <button id="btn-my-home" class="more-btn">🏠 My Home</button>
+        <button id="btn-tag" class="more-btn">🏷️ Label</button>
+        <button id="btn-move-portal" class="more-btn">📍 Move Portal</button>
+        <button id="btn-rescan-room" class="more-btn">🔄 Rescan</button>
+        <button id="btn-reset-map" class="more-btn">♻️ Reset Map</button>
       </div>
+      <div class="more-section">View Mode</div>
+      <div class="more-grid more-modes">
+        <button id="mode-home" class="more-btn active">🏡 Diorama</button>
+        <button id="mode-xr" class="more-btn">✦ House AR</button>
+        <button id="mode-camera" class="more-btn">📷 Cam AR</button>
+        <button id="mode-preview" class="more-btn">🛋️ Room</button>
+      </div>
+      <div class="more-section">Extras</div>
+      <div class="more-grid">
+        <button id="btn-voice" class="more-btn">🎙️ Voice</button>
+        <button id="btn-toggle-minimap" class="more-btn">🗺️ Minimap</button>
+        <button id="btn-journal" class="more-btn">📖 Journal</button>
+        <button id="btn-audio" class="more-btn">🔊 Sound</button>
+        <button id="btn-settings" class="more-btn">⚙️ Settings</button>
+      </div>
+    </div>
 
-      <!-- Bottom Action Dock -->
-      <nav class="dock">
-        <button id="btn-feed" class="dock-btn accent"><span class="ico">🍓</span>Feed</button>
-        <button id="btn-pet" class="dock-btn"><span class="ico">💛</span>Pet</button>
-        <button id="btn-walk" class="dock-btn"><span class="ico">🐾</span>Explore</button>
-        <button id="btn-hide" class="dock-btn"><span class="ico">🙈</span>Hide&amp;Seek</button>
-        <button id="btn-tag" class="dock-btn"><span class="ico">🏷️</span>Label</button>
-      </nav>
-    </footer>
+    <div class="fab-dock">
+      <button id="btn-paw-fab" class="paw-fab" aria-label="Pet actions" aria-expanded="false">🐾</button>
+      <button id="btn-more-fab" class="more-fab" aria-label="More options" aria-expanded="false">⋯</button>
+    </div>
 
     <div id="toast" role="status" aria-live="polite"></div>
 
@@ -225,7 +208,14 @@
           <div class="stat-box"><strong id="prof-fetches">0</strong><span>🎾 Fetches</span></div>
           <div class="stat-box"><strong id="prof-fetch-skill">Rookie</strong><span>Fetch Skill</span></div>
         </div>
+        <div class="needs-strip prof-needs">
+          <div class="need-item"><div class="need-head"><span>🍓 Food</span><span id="val-hunger">88%</span></div><div class="need-bar"><div id="bar-hunger" class="need-fill fill-hunger" style="width:88%"></div></div></div>
+          <div class="need-item"><div class="need-head"><span>⚡ Energy</span><span id="val-energy">92%</span></div><div class="need-bar"><div id="bar-energy" class="need-fill fill-energy" style="width:92%"></div></div></div>
+          <div class="need-item"><div class="need-head"><span>🎾 Fun</span><span id="val-fun">84%</span></div><div class="need-bar"><div id="bar-fun" class="need-fill fill-fun" style="width:84%"></div></div></div>
+          <div class="need-item"><div class="need-head"><span>💛 Love</span><span id="val-affection">86%</span></div><div class="need-bar"><div id="bar-affection" class="need-fill fill-affection" style="width:86%"></div></div></div>
+        </div>
         <p id="prof-dna" class="note-txt"></p>
+        <p class="note-txt" style="font-size:11px;opacity:.7;">Version <span id="version-badge">v2.2.0</span> · <span id="hud-stage">Baby</span> · <span id="hud-mood">Happy</span> · <span id="fetch-counter">🎾 0 fetches</span></p>
         <div class="input-row">
           <input id="rename-input" class="text-input" placeholder="Rename your pet…" maxlength="18" />
           <button id="btn-rename-save" class="btn btn-primary">Save Name</button>
@@ -277,7 +267,10 @@
           <h2>🏠 My Home Inventory</h2>
           <button id="btn-inv-close" class="close-btn">✕</button>
         </div>
-        <div class="inv-summary" id="inv-summary">0 objects · 0 rooms remembered</div>
+        <div class="inv-top-row">
+          <canvas id="inv-minimap-canvas" class="inv-minimap"></canvas>
+          <div class="inv-summary" id="inv-summary">0 objects · 0 rooms remembered</div>
+        </div>
         <input id="inv-search" class="inv-search" type="search" placeholder="Search couch, lamp, kitchen…" autocomplete="off" />
         <div id="inv-graph" class="inv-graph hidden"></div>
         <div id="inv-list" class="inv-list"></div>
@@ -310,7 +303,8 @@
         <input id="import-file" type="file" accept="application/json" class="hidden" />
         <button id="btn-grow-day" class="btn btn-secondary">⏩ Preview +3 Days Growth</button>
         <button id="btn-realign-info" class="btn btn-secondary">🌀 Re-Anchor Home Base (in AR)</button>
-        <label class="toggle-row"><input id="toggle-ar-labels" type="checkbox" checked /> <span><strong>Floating AR Labels</strong> — show glass tags over recognized furniture &amp; doorways.</span></label>
+        <label class="toggle-row"><input id="toggle-ar-labels" type="checkbox" /> <span><strong>Floating AR Labels</strong> — off by default in normal play; automatically on during Scan Home.</span></label>
+        <label class="toggle-row"><input id="toggle-dev-info" type="checkbox" /> <span><strong>Developer info</strong> — show technical AR diagnostics overlay (FPS, hit-test, model ms).</span></label>
         <label class="toggle-row"><input id="toggle-auto-det" type="checkbox" checked /> <span><strong>Auto Object Recognition (On-Device AI)</strong> — detects couches, tables, chairs, TVs &amp; plants locally.</span></label>
         <label class="toggle-row"><input id="toggle-safe-ar" type="checkbox" /> <span><strong>Safe WebXR</strong> — minimal WebXR features (hit-test + overlay only), lower resolution.</span></label>
         <p id="settings-version" class="note-txt"></p>
@@ -319,6 +313,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=2.1.0"></script>
+  <script type="module" src="./app.js?v=2.2.0"></script>
 </body>
 </html>

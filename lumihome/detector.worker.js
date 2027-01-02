@@ -18,69 +18,69 @@ const PERSON_CLASSES = new Set(["Person", "Man", "Woman", "Boy", "Girl"]);
 
 // Semantic category mapping + per-class confidence thresholds for indoor home objects
 const SEMANTIC_MAP = {
-  "Couch": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.17 },
-  "Sofa bed": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.17 },
-  "Studio couch": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.17 },
-  "Bench": { type: "couch", label: "Bench", icon: "🛋️", thr: 0.19 },
-  "Table": { type: "table", label: "Table", icon: "🪵", thr: 0.17 },
-  "Coffee table": { type: "table", label: "Coffee Table", icon: "🪵", thr: 0.16 },
-  "Kitchen & dining room table": { type: "table", label: "Dining Table", icon: "🪵", thr: 0.17 },
-  "Desk": { type: "table", label: "Desk", icon: "💻", thr: 0.17 },
-  "Nightstand": { type: "table", label: "Nightstand", icon: "🪵", thr: 0.17 },
-  "Chair": { type: "chair", label: "Chair", icon: "🪑", thr: 0.17 },
-  "Stool": { type: "chair", label: "Stool", icon: "🪑", thr: 0.19 },
-  "Door": { type: "doorway", label: "Door", icon: "🚪", thr: 0.15 },
-  "Door handle": { type: "doorway", label: "Door", icon: "🚪", thr: 0.18 },
-  "Window": { type: "window", label: "Window", icon: "🪟", thr: 0.15 },
-  "Window blind": { type: "window", label: "Blinds", icon: "🪟", thr: 0.17 },
-  "Curtain": { type: "window", label: "Curtain", icon: "🪟", thr: 0.16 },
-  "Picture frame": { type: "photo", label: "Photo / Frame", icon: "🖼️", thr: 0.15 },
-  "Mirror": { type: "mirror", label: "Mirror", icon: "🪞", thr: 0.17 },
-  "Lamp": { type: "lamp", label: "Lamp", icon: "💡", thr: 0.16 },
-  "Ceiling fan": { type: "lamp", label: "Ceiling Fan", icon: "🌀", thr: 0.18 },
-  "Shelf": { type: "shelf", label: "Shelf", icon: "📚", thr: 0.16 },
-  "Bookcase": { type: "shelf", label: "Bookcase", icon: "📚", thr: 0.16 },
-  "Cabinetry": { type: "cabinet", label: "Cabinet", icon: "🗄️", thr: 0.16 },
-  "Cupboard": { type: "cabinet", label: "Cupboard", icon: "🗄️", thr: 0.17 },
-  "Chest of drawers": { type: "cabinet", label: "Dresser", icon: "🗄️", thr: 0.17 },
-  "Wardrobe": { type: "cabinet", label: "Wardrobe", icon: "🗄️", thr: 0.17 },
-  "Drawer": { type: "cabinet", label: "Drawer", icon: "🗄️", thr: 0.19 },
-  "Countertop": { type: "counter", label: "Counter", icon: "🍽️", thr: 0.16 },
-  "Stairs": { type: "stairs", label: "Stairs", icon: "🪜", thr: 0.15 },
-  "Television": { type: "tv", label: "TV", icon: "📺", thr: 0.17 },
-  "Computer monitor": { type: "tv", label: "Monitor", icon: "🖥️", thr: 0.18 },
-  "Laptop": { type: "laptop", label: "Laptop", icon: "💻", thr: 0.19 },
-  "Bed": { type: "bed", label: "Bed", icon: "🛏️", thr: 0.17 },
-  "Pillow": { type: "pillow", label: "Pillow", icon: "🛋️", thr: 0.18 },
-  "Houseplant": { type: "plant", label: "Houseplant", icon: "🪴", thr: 0.16 },
-  "Plant": { type: "plant", label: "Plant", icon: "🪴", thr: 0.18 },
-  "Vase": { type: "plant", label: "Vase", icon: "🏺", thr: 0.19 },
-  "Clock": { type: "clock", label: "Clock", icon: "🕒", thr: 0.18 },
-  "Wall clock": { type: "clock", label: "Wall Clock", icon: "🕒", thr: 0.17 },
-  "Alarm clock": { type: "clock", label: "Alarm Clock", icon: "⏰", thr: 0.19 },
-  "Book": { type: "book", label: "Book", icon: "📖", thr: 0.19 },
-  "Refrigerator": { type: "kitchen", label: "Refrigerator", icon: "🧊", thr: 0.17 },
-  "Oven": { type: "kitchen", label: "Oven", icon: "🍳", thr: 0.17 },
-  "Microwave oven": { type: "kitchen", label: "Microwave", icon: "🍳", thr: 0.18 },
-  "Dishwasher": { type: "kitchen", label: "Dishwasher", icon: "🍽️", thr: 0.18 },
-  "Sink": { type: "kitchen", label: "Sink", icon: "🚰", thr: 0.17 },
-  "Bathtub": { type: "bath", label: "Bathtub", icon: "🛁", thr: 0.17 },
-  "Shower": { type: "bath", label: "Shower", icon: "🚿", thr: 0.17 },
-  "Toilet": { type: "bath", label: "Toilet", icon: "🚽", thr: 0.17 },
-  "Fireplace": { type: "fireplace", label: "Fireplace", icon: "🔥", thr: 0.18 },
-  "Dog": { type: "pet", label: "Dog", icon: "🐶", thr: 0.30 },
-  "Cat": { type: "pet", label: "Cat", icon: "🐱", thr: 0.30 },
+  "Couch": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.45 },
+  "Sofa bed": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.45 },
+  "Studio couch": { type: "couch", label: "Couch", icon: "🛋️", thr: 0.45 },
+  "Bench": { type: "couch", label: "Bench", icon: "🛋️", thr: 0.45 },
+  "Table": { type: "table", label: "Table", icon: "🪵", thr: 0.45 },
+  "Coffee table": { type: "table", label: "Coffee Table", icon: "🪵", thr: 0.45 },
+  "Kitchen & dining room table": { type: "table", label: "Dining Table", icon: "🪵", thr: 0.45 },
+  "Desk": { type: "table", label: "Desk", icon: "💻", thr: 0.45 },
+  "Nightstand": { type: "table", label: "Nightstand", icon: "🪵", thr: 0.45 },
+  "Chair": { type: "chair", label: "Chair", icon: "🪑", thr: 0.45 },
+  "Stool": { type: "chair", label: "Stool", icon: "🪑", thr: 0.45 },
+  "Door": { type: "doorway", label: "Door", icon: "🚪", thr: 0.45 },
+  "Door handle": { type: "doorway", label: "Door", icon: "🚪", thr: 0.45 },
+  "Window": { type: "window", label: "Window", icon: "🪟", thr: 0.45 },
+  "Window blind": { type: "window", label: "Blinds", icon: "🪟", thr: 0.45 },
+  "Curtain": { type: "window", label: "Curtain", icon: "🪟", thr: 0.45 },
+  "Picture frame": { type: "photo", label: "Photo / Frame", icon: "🖼️", thr: 0.45 },
+  "Mirror": { type: "mirror", label: "Mirror", icon: "🪞", thr: 0.45 },
+  "Lamp": { type: "lamp", label: "Lamp", icon: "💡", thr: 0.45 },
+  "Ceiling fan": { type: "lamp", label: "Ceiling Fan", icon: "🌀", thr: 0.45 },
+  "Shelf": { type: "shelf", label: "Shelf", icon: "📚", thr: 0.45 },
+  "Bookcase": { type: "shelf", label: "Bookcase", icon: "📚", thr: 0.45 },
+  "Cabinetry": { type: "cabinet", label: "Cabinet", icon: "🗄️", thr: 0.45 },
+  "Cupboard": { type: "cabinet", label: "Cupboard", icon: "🗄️", thr: 0.45 },
+  "Chest of drawers": { type: "cabinet", label: "Dresser", icon: "🗄️", thr: 0.45 },
+  "Wardrobe": { type: "cabinet", label: "Wardrobe", icon: "🗄️", thr: 0.45 },
+  "Drawer": { type: "cabinet", label: "Drawer", icon: "🗄️", thr: 0.45 },
+  "Countertop": { type: "counter", label: "Counter", icon: "🍽️", thr: 0.45 },
+  "Stairs": { type: "stairs", label: "Stairs", icon: "🪜", thr: 0.45 },
+  "Television": { type: "tv", label: "TV", icon: "📺", thr: 0.45 },
+  "Computer monitor": { type: "tv", label: "Monitor", icon: "🖥️", thr: 0.45 },
+  "Laptop": { type: "laptop", label: "Laptop", icon: "💻", thr: 0.45 },
+  "Bed": { type: "bed", label: "Bed", icon: "🛏️", thr: 0.45 },
+  "Pillow": { type: "pillow", label: "Pillow", icon: "🛋️", thr: 0.45 },
+  "Houseplant": { type: "plant", label: "Houseplant", icon: "🪴", thr: 0.45 },
+  "Plant": { type: "plant", label: "Plant", icon: "🪴", thr: 0.45 },
+  "Vase": { type: "plant", label: "Vase", icon: "🏺", thr: 0.45 },
+  "Clock": { type: "clock", label: "Clock", icon: "🕒", thr: 0.45 },
+  "Wall clock": { type: "clock", label: "Wall Clock", icon: "🕒", thr: 0.45 },
+  "Alarm clock": { type: "clock", label: "Alarm Clock", icon: "⏰", thr: 0.45 },
+  "Book": { type: "book", label: "Book", icon: "📖", thr: 0.45 },
+  "Refrigerator": { type: "kitchen", label: "Refrigerator", icon: "🧊", thr: 0.45 },
+  "Oven": { type: "kitchen", label: "Oven", icon: "🍳", thr: 0.45 },
+  "Microwave oven": { type: "kitchen", label: "Microwave", icon: "🍳", thr: 0.45 },
+  "Dishwasher": { type: "kitchen", label: "Dishwasher", icon: "🍽️", thr: 0.45 },
+  "Sink": { type: "kitchen", label: "Sink", icon: "🚰", thr: 0.45 },
+  "Bathtub": { type: "bath", label: "Bathtub", icon: "🛁", thr: 0.45 },
+  "Shower": { type: "bath", label: "Shower", icon: "🚿", thr: 0.45 },
+  "Toilet": { type: "bath", label: "Toilet", icon: "🚽", thr: 0.45 },
+  "Fireplace": { type: "fireplace", label: "Fireplace", icon: "🔥", thr: 0.45 },
+  "Dog": { type: "pet", label: "Dog", icon: "🐶", thr: 0.45 },
+  "Cat": { type: "pet", label: "Cat", icon: "🐱", thr: 0.45 },
 };
 
 function mapClass(rawName) {
   if (SKIP_CLASSES.has(rawName)) return null;
   if (PERSON_CLASSES.has(rawName)) {
-    return { type: "person", label: "Person", icon: "👤", thr: 0.32, isPerson: true };
+    return { type: "person", label: "Person", icon: "👤", thr: 0.45, isPerson: true };
   }
   const m = SEMANTIC_MAP[rawName];
   if (m) return { ...m, isPerson: false };
   // Allow any other Open Images V7 class at slightly higher threshold so scanner truly identifies broad objects!
-  return { type: "custom", label: rawName, icon: "🏷️", thr: 0.24, isPerson: false };
+  return { type: "custom", label: rawName, icon: "🏷️", thr: 0.45, isPerson: false };
 }
 
 function iou(a, b) {
@@ -187,7 +187,7 @@ async function runInference(rgba, width, height) {
 
   const rawBoxes = [];
   for (let c = 0; c < cols; c++) {
-    let bestScore = 0.14;
+    let bestScore = 0.44;
     let bestCls = -1;
     for (let r = 4; r < rows; r++) {
       const sc = data[r * cols + c];

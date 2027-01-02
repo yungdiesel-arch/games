@@ -47,7 +47,7 @@ export class RoomObjectDetector {
     this.status = "loading";
     this._initPromise = new Promise((resolve) => {
       try {
-        this._worker = new Worker("./detector.worker.js?v=2.0.0", { type: "module" });
+        this._worker = new Worker("./detector.worker.js?v=2.2.0", { type: "module" });
         this._worker.onmessage = (e) => {
           const msg = e.data;
           if (msg.type === "ready") {
@@ -210,20 +210,28 @@ export class RoomObjectDetector {
         confirmed.push({ ...d, confirmed: true });
         continue;
       }
-      if (bypassSmoothing || d.confidence >= 0.55) {
+      if (bypassSmoothing) {
         confirmed.push({ ...d, confirmed: true });
         continue;
       }
-      let cand = this._candidates.find((c) => c.label === d.label && Math.hypot(c.nx - d.nx, c.ny - d.ny) < 0.18);
+      if (d.confidence < 0.45) continue;
+      let cand = this._candidates.find((c) => c.label === d.label && Math.hypot(c.nx - d.nx, c.ny - d.ny) < 0.20);
       if (cand) {
         cand.count++;
         cand.lastAt = now;
-        cand.nx = cand.nx * 0.6 + d.nx * 0.4;
-        cand.ny = cand.ny * 0.6 + d.ny * 0.4;
+        // Smooth box & center positions across frames
+        cand.nx = cand.nx * 0.65 + d.nx * 0.35;
+        cand.ny = cand.ny * 0.65 + d.ny * 0.35;
+        cand.x1 = cand.x1 * 0.65 + d.x1 * 0.35;
+        cand.y1 = cand.y1 * 0.65 + d.y1 * 0.35;
+        cand.x2 = cand.x2 * 0.65 + d.x2 * 0.35;
+        cand.y2 = cand.y2 * 0.65 + d.y2 * 0.35;
         cand.maxConf = Math.max(cand.maxConf, d.confidence);
-        if (cand.count >= 2) confirmed.push({ ...d, confidence: cand.maxConf, confirmed: true });
+        if (cand.count >= 3) {
+          confirmed.push({ ...d, nx: cand.nx, ny: cand.ny, x1: cand.x1, y1: cand.y1, x2: cand.x2, y2: cand.y2, confidence: cand.maxConf, confirmed: true });
+        }
       } else {
-        this._candidates.push({ label: d.label, type: d.type, icon: d.icon, nx: d.nx, ny: d.ny, count: 1, lastAt: now, maxConf: d.confidence });
+        this._candidates.push({ label: d.label, type: d.type, icon: d.icon, nx: d.nx, ny: d.ny, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, count: 1, lastAt: now, maxConf: d.confidence });
       }
     }
     return confirmed;
@@ -279,7 +287,10 @@ export class RoomObjectDetector {
     if (!active || !this.lastDetections.length) return;
 
     ctx.font = "700 12px system-ui, sans-serif";
-    for (const d of this.lastDetections) {
+    const toDraw = this._candidates.filter((c) => c.count >= 3 && performance.now() - c.lastAt < 1800)
+      .map((c) => ({ ...c, confidence: c.maxConf, isPerson: false }))
+      .concat(this.lastDetections.filter((d) => d.isPerson));
+    for (const d of (toDraw.length ? toDraw : this.lastDetections.filter((d) => d.confidence >= 0.45))) {
       const x = d.x1 * W, y = d.y1 * H, w = (d.x2 - d.x1) * W, h = (d.y2 - d.y1) * H;
       const col = d.isPerson ? "#ff8dc7" : d.type === "doorway" ? "#6bffc8" : d.type === "couch" || d.type === "bed" ? "#ffb266" : "#67f3ff";
       ctx.strokeStyle = col;

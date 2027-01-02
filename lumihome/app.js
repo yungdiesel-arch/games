@@ -18,7 +18,7 @@ import { FetchBall, BALL_R, swipeToThrow, fetchSkill, houseBounds } from "./fetc
 const $ = (id) => document.getElementById(id);
 
 // ---- LumiHome version & on-screen debug log (v1.1.0 AR freeze fix)
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.2.0";
 const DEBUG_KEY = "lumihome_debug_log_v1";
 const debugLines = [];
 function dbg(msg, isErr = false) {
@@ -58,12 +58,28 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
+{
+  // Soft studio/room PMREM environment for glossy Pixar eyes & fur rim highlights
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x28324a);
+  const sky = new THREE.HemisphereLight(0xfff4e8, 0x3b4868, 2.2);
+  const key = new THREE.DirectionalLight(0xfff2dc, 2.4); key.position.set(2, 4, 3);
+  const rim = new THREE.DirectionalLight(0x9ce8ff, 1.4); rim.position.set(-3, 2, -2);
+  envScene.add(sky, key, rim);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+}
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.02, 24);
 
 // Cozy twilight lighting
@@ -132,7 +148,11 @@ let xrSurfSyncAt = 0;
 
 // v1.4.0 On-device ML Room Object Detector + Floating AR Labels + Manual Label Tool
 const detector = new RoomObjectDetector();
-let showARLabels = true;
+let showARLabels = false;
+let showDevInfo = false;
+let showMinimapOverlay = false;
+let swipeHintShownThisSession = false;
+let xrHitRetryDone = false;
 let pendingLabel = null; // { cat, label, step, firstPt }
 let editingObjId = null;
 let guideTargetObjId = null;
@@ -200,12 +220,17 @@ let dragging = false, dragMoved = false, lastPx = 0, lastPy = 0;
 
 // UI Helpers
 let toastTimer = 0;
+const recentToasts = new Map();
 function showToast(msg) {
+  const now = performance.now();
+  const prev = recentToasts.get(msg) || 0;
+  if (now - prev < 10000) return; // deduplicate repeated messages for 10s
+  recentToasts.set(msg, now);
   const el = $("toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
 }
 
 function spawnPopEmoji(emoji, x = window.innerWidth * 0.5, y = window.innerHeight * 0.48) {
@@ -224,9 +249,17 @@ function updateHUD() {
   const hStats = getHouseStats(state);
   $("hud-name").textContent = state.pet.name;
   $("hud-stage").textContent = stage.label;
-  $("hud-mood").textContent = state.pet.hatched
+  const moodEm = $("hud-mood-emoji");
+  if (moodEm) moodEm.textContent = state.pet.hatched ? mood.emoji : "🥚";
+  if ($("hud-mood")) $("hud-mood").textContent = state.pet.hatched
     ? `${mood.emoji} ${mood.label} · ${getTopTraits(state.pet)[0]}`
-    : `🥚 Tap Star-Egg (${state.pet.eggTaps}/3) to hatch`;
+    : `🥚 Tap Star-Egg (${state.pet.eggTaps}/3)`;
+  const avgNeed = (state.pet.needs.hunger + state.pet.needs.energy + state.pet.needs.fun + state.pet.needs.affection) / 400;
+  const ring = $("needs-ring-arc");
+  if (ring) {
+    ring.setAttribute("stroke-dashoffset", String((94.2 * (1 - clamp(avgNeed, 0.05, 1))).toFixed(1)));
+    ring.style.stroke = avgNeed < 0.35 ? "#ff7b9c" : avgNeed < 0.6 ? "#ffd36e" : "#67f3ff";
+  }
 
   for (const k of ["hunger", "energy", "fun", "affection"]) {
     const v = Math.round(state.pet.needs[k]);
@@ -234,10 +267,12 @@ function updateHUD() {
     $("bar-" + k).style.width = v + "%";
   }
 
-  $("minimap-lbl").textContent = `House · ${hStats.sqM} m² (${hStats.rooms + hStats.hiding} spots)`;
-  $("btn-walk").innerHTML = walkMode === "follow"
-    ? '<span class="ico">🚶</span>Follow'
-    : '<span class="ico">🐾</span>Explore';
+  if ($("minimap-lbl")) $("minimap-lbl").textContent = `${hStats.sqM} m²`;
+  if ($("btn-walk")) $("btn-walk").innerHTML = walkMode === "follow"
+    ? '<span>🚶</span>Follow'
+    : '<span>🧭</span>Explore';
+  $("minimap-wrap")?.classList.toggle("hidden", !showMinimapOverlay);
+  $("xr-diag")?.classList.toggle("hidden", !(showDevInfo && appMode === "xr"));
 
   if (!state.pet.hatched) {
     bannerEl.textContent = `🌀 Tap the glowing Star-Egg (${3 - state.pet.eggTaps} left) to hatch your pet!`;
@@ -489,35 +524,31 @@ async function enterHouseXR(opts = {}) {
     if (detector.enabled) detector.init().catch(() => {});
     petSurface = null; targetSurface = null; petHop = null; petPos.y = 0;
 
-    // Hit-test sources: center ray + 4 angled screen-grid rays (entityTypes plane+point) so surfaces build without plane-detection!
+    // Hit-test fix (v2.2.0): use plain { space: viewerSpace } (no entityTypes restriction that breaks ARCore hits!)
+    // plus 2 spec-compliant XRRay offset rays so surfaces build reliably without throttling ARCore subscriptions.
     xrHitTestSource = null;
     xrGridHitSources = [];
+    xrHitRetryDone = false;
     try {
       const viewerSpace = await withTimeout(session.requestReferenceSpace("viewer"), 4000, "viewer space");
-      const reqHit = async (space) => {
-        try { return await withTimeout(session.requestHitTestSource({ space, entityTypes: ["plane", "point"] }), 3500, "hit-test"); }
-        catch { return await withTimeout(session.requestHitTestSource({ space }), 3500, "hit-test"); }
-      };
-      xrHitTestSource = await reqHit(viewerSpace);
+      xrHitTestSource = await withTimeout(session.requestHitTestSource({ space: viewerSpace }), 4000, "center hit-test");
       if (xrHitTestSource) xrGridHitSources.push(xrHitTestSource);
-      if (typeof window.XRRigidTransform === "function" && typeof viewerSpace.getOffsetReferenceSpace === "function") {
-        // 4 small angled rays around center (left, right, down, up)
-        const offsets = [
-          { x: 0, y: 0.10, z: 0, w: 0.995 },   // left ~11 deg
-          { x: 0, y: -0.10, z: 0, w: 0.995 },  // right ~11 deg
-          { x: -0.09, y: 0, z: 0, w: 0.996 },  // down ~10 deg
-          { x: 0.08, y: 0, z: 0, w: 0.997 },   // up ~9 deg
+      if (typeof window.XRRay === "function") {
+        const dirs = [
+          { x: 0, y: -0.16, z: -1 }, // slight downward ray for floor & seat surfaces
+          { x: 0.15, y: -0.05, z: -1 }, // slight right ray
         ];
-        for (const q of offsets) {
+        for (const d of dirs) {
           try {
-            const os = viewerSpace.getOffsetReferenceSpace(new window.XRRigidTransform({ x: 0, y: 0, z: 0 }, q));
-            const hs = await reqHit(os);
+            const ray = new window.XRRay({ x: 0, y: 0, z: 0 }, d);
+            const hs = await withTimeout(session.requestHitTestSource({ space: viewerSpace, offsetRay: ray }), 2500, "offset hit-test");
             if (hs) xrGridHitSources.push(hs);
           } catch {}
         }
       }
+      dbg("hit-test ready: " + xrGridHitSources.length + " rays (plain viewer + XRRay)");
     } catch (e) {
-      dbg("Hit-test unavailable: " + errText(e), true);
+      dbg("hit-test unavailable: " + errText(e), true);
     }
 
     xrLightProbe = null;
@@ -539,7 +570,7 @@ async function enterHouseXR(opts = {}) {
     xrDiagAt = 0;
     xrLastFrameAt = xrStartedAt;
     const diagEl = $("xr-diag");
-    if (diagEl) { diagEl.textContent = "v" + APP_VERSION + " · XR (" + refType + ")…"; diagEl.classList.remove("hidden"); }
+    if (diagEl) { diagEl.textContent = "v" + APP_VERSION + " · XR (" + refType + ")…"; diagEl.classList.toggle("hidden", !showDevInfo); }
     $("floor-coach")?.classList.remove("hidden");
     const cb = $("floor-coach-bar"); if (cb) cb.style.width = Math.round(spatial.scanProgress * 100) + "%";
     roomImg.classList.add("hidden");
@@ -705,6 +736,9 @@ function liftDetectionsTo3D(dets, srcCanvas = null) {
     const ly = use.reduce((s, h) => s + h.y, 0) / use.length;
     const lz = use.reduce((s, h) => s + h.z, 0) / use.length;
 
+    // Sanity check: when raised surfaces exist, "Couch" must be near seat height (0.20–0.78m)
+    const hasRaised = (state.house.surfaces || []).some((s) => s.type !== "floor" && (s.height || 0) >= 0.22);
+    if (d.type === "couch" && hasRaised && (ly < 0.20 || ly > 0.78)) continue;
     const estW = clamp((d.bw || 0.25) * 2.4, 0.3, 2.2);
     const res = SpatialWorld.upsertObject(state, {
       type: d.type, label: d.label, source: "auto", fromML: true, confidence: d.confidence,
@@ -740,6 +774,8 @@ async function openHomeInventory(filterStr = "") {
   if (!sheet) return;
   sheet.classList.remove("hidden");
   SpatialWorld.inferRoomsAndGraph(state);
+  const invMap = $("inv-minimap-canvas");
+  if (invMap) renderMinimap(invMap, state, appMode === "xr" ? getCameraLocalPos() : null, petPos, !!hideGame);
   const objs = state.house.objects || [];
   const rooms = state.house.rooms || [];
   const graph = state.house.roomGraph || [];
@@ -903,7 +939,7 @@ function updateFloatingLabels() {
   const wrap = $("ar-labels");
   if (!wrap) return;
   const objs = state.house.objects || [];
-  if (!showARLabels || !objs.length || (appMode === "xr" && !xrBasePlaced)) {
+  if ((!showARLabels && !scanRoomActive) || !objs.length || (appMode === "xr" && !xrBasePlaced)) {
     if (wrap.childElementCount) wrap.innerHTML = "";
     return;
   }
@@ -1155,7 +1191,7 @@ function onXRSelect(e) {
           || { id: hit.surfaceId || "tmp", type: hit.type, label: hit.label, height: hit.height, cx: hit.localPoint.x, cz: hit.localPoint.z, polygon: [{ x: hit.localPoint.x - 0.35, z: hit.localPoint.z - 0.35 }, { x: hit.localPoint.x + 0.35, z: hit.localPoint.z - 0.35 }, { x: hit.localPoint.x + 0.35, z: hit.localPoint.z + 0.35 }, { x: hit.localPoint.x - 0.35, z: hit.localPoint.z + 0.35 }] }
         : null;
       tossTreat(hit.localPoint, surf);
-      showToast("🍓 Tossed treat onto " + hit.label + "!");
+      // Quiet treat toss
     } else {
       tossTreat();
     }
@@ -1253,10 +1289,12 @@ function setFetchMode(on) {
   if (!state.pet.hatched) { tapEgg(); return; }
   fetchMode = !!on;
   $("btn-fetch")?.classList.toggle("active", fetchMode);
-  $("fetch-hint")?.classList.toggle("hidden", !fetchMode);
   if (fetchMode) {
     comeCmd = null;
-    showToast("🎾 Fetch! Swipe up to throw the glowing ball");
+    if (!swipeHintShownThisSession) {
+      swipeHintShownThisSession = true;
+      $("fetch-hint")?.classList.remove("hidden");
+    }
   } else {
     $("fetch-hint")?.classList.add("hidden");
   }
@@ -1544,7 +1582,7 @@ function updatePlayCommands(dt) {
     faceCamera(dt, 6);
     if (fetchTimer > 2.2) {
       fetchPhase = "idle";
-      if (fetchMode) $("fetch-hint")?.classList.remove("hidden");
+      // Keep swipe hint hidden after first throw
       flog("wait");
     }
     return { active: true, desiredSurf: null, hold: true };
@@ -1571,7 +1609,7 @@ function tossTreat(localPt = null, surf = null) {
   treatActive = true;
   petTarget.set(p.x, 0, p.z);
   audio.playChirp(null, 1.25);
-  showToast("🍓 Tossed a Star-Berry!");
+  // Quiet treat toss (no chatty toast)
 }
 
 function startHideAndSeek() {
@@ -2132,11 +2170,14 @@ function tickFrame(now, frame) {
       rebuildARSurfaceOutlines();
     }
 
-    // 1c. Live center-aim surface preview pill once Home Base is placed
-    if (xrBasePlaced && pnow2 - xrDiagAt >= 250) {
-      camera.getWorldDirection(_camFwd);
-      const aimHit = spatial.raycastWorld(new THREE.Ray(_camWorld, _camFwd), homeRoot);
-      if (aimHit) updateSurfacePill(aimHit.type, aimHit.label);
+    // Hide surface pill once Home Base is placed so nothing clutters the camera view
+    if (xrBasePlaced) $("surface-pill")?.classList.add("hidden");
+    // Auto-retry plain viewer hit-test once after 3s if ARCore returned 0 hits
+    if (!xrHitRetryDone && xrLastHitCount === 0 && pnow2 - xrStartedAt > 3000 && xrSession) {
+      xrHitRetryDone = true;
+      xrSession.requestReferenceSpace("viewer").then((vs) => xrSession && xrSession.requestHitTestSource({ space: vs }))
+        .then((hs) => { if (hs) { xrHitTestSource = hs; xrGridHitSources = [hs]; dbg("hit-test auto-retried"); } })
+        .catch(() => {});
     }
 
     if (xrAnchor && refSpace) {
@@ -2152,7 +2193,7 @@ function tickFrame(now, frame) {
       xrDiagAt = pnow2;
       const coach = $("floor-coach");
       if (coach) {
-        if (spatial.floorConfirmed) {
+        if (spatial.floorConfirmed || xrBasePlaced) {
           coach.classList.add("hidden");
         } else {
           coach.classList.remove("hidden");
@@ -2210,11 +2251,21 @@ function tickFrame(now, frame) {
     try {
       const est = frame.getLightEstimate(xrLightProbe);
       const li = est && est.primaryLightIntensity;
+      const ld = est && est.primaryLightDirection;
       if (li) {
-        const lum = Math.max(0.35, Math.min(2.2, (li.x + li.y + li.z) / 3));
-        dirLight.intensity += (lum - dirLight.intensity) * 0.3;
+        const maxC = Math.max(li.x, li.y, li.z, 0.001);
+        const lum = clamp((li.x + li.y + li.z) / 3, 0.45, 2.2);
+        dirLight.intensity += (lum - dirLight.intensity) * 0.28;
+        dirLight.color.lerp(new THREE.Color(li.x / maxC, li.y / maxC, li.z / maxC), 0.25);
+      }
+      if (ld) {
+        dirLight.position.set(ld.x * 3, Math.max(1.2, ld.y * 3), ld.z * 3);
       }
     } catch { xrLightProbe = null; }
+  }
+  // Auto-degrade fur shells if AR FPS dips below 26 fps to hold 30+ fps on S24 Ultra
+  if (appMode === "xr" && xrFps > 0 && petRig && typeof petRig.setFurQuality === "function") {
+    petRig.setFurQuality(xrFps < 20 ? 0 : xrFps < 26 ? 2 : 4);
   }
 
   // Run on-device YOLOv8n-OIV7 Web Worker detector (~3 Hz, keeps AR >= 30 fps)
@@ -2480,11 +2531,14 @@ function tickFrame(now, frame) {
         lookLocal.set(fetchBall.pos.x - petPos.x, fetchBall.pos.y + 0.1, fetchBall.pos.z - petPos.z);
       }
       lookLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), -petFacing);
+      const baseSurfY = petHop ? Math.min(petHop.start.y, petHop.end.y) : (petSurface ? petSurface.height : 0);
       petRig.animate(dt, t, {
         speed,
         happy: petHappyTimer,
-        sleepy: state.pet.needs.energy < 24 || fetchPhase === "tired" || fetchPhase === "sit",
+        sleepy: state.pet.needs.energy < 24 || fetchPhase === "tired",
+        sitting: fetchPhase === "sit",
         hiding: false,
+        hopHeight: Math.max(0, petPos.y - baseSurfY),
         lookTargetLocal: lookLocal,
       });
     }
@@ -2554,7 +2608,41 @@ $("btn-switch-cam")?.addEventListener("click", enterCameraAR);
 $("btn-problem-safe").addEventListener("click", () => { hideARProblem(); enterHouseXR({ safe: true }); });
 
 // Prevent DOM overlay HUD taps from firing WebXR 'select'
-for (const sel of [".hud-top", ".hud-bottom", "#xr-place-bar", "#scan-coach", "#ar-tools-bar", "#update-banner", ".sheet"]) {
+function closeFabMenus() {
+  $("paw-menu")?.classList.add("hidden");
+  $("more-menu")?.classList.add("hidden");
+  $("btn-paw-fab")?.classList.remove("open");
+  $("btn-paw-fab")?.setAttribute("aria-expanded", "false");
+  $("btn-more-fab")?.setAttribute("aria-expanded", "false");
+}
+$("btn-paw-fab")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const pm = $("paw-menu");
+  const open = pm.classList.contains("hidden");
+  closeFabMenus();
+  if (open) { pm.classList.remove("hidden"); $("btn-paw-fab")?.classList.add("open"); $("btn-paw-fab")?.setAttribute("aria-expanded", "true"); }
+});
+$("btn-more-fab")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const mm = $("more-menu");
+  const open = mm.classList.contains("hidden");
+  closeFabMenus();
+  if (open) { mm.classList.remove("hidden"); $("btn-more-fab")?.setAttribute("aria-expanded", "true"); }
+});
+document.querySelectorAll("#paw-menu button, #more-menu button").forEach((b) => {
+  b.addEventListener("click", () => closeFabMenus());
+});
+canvas.addEventListener("pointerdown", () => closeFabMenus());
+$("toggle-dev-info")?.addEventListener("change", (e) => {
+  showDevInfo = !!e.target.checked;
+  $("xr-diag")?.classList.toggle("hidden", !(showDevInfo && appMode === "xr"));
+});
+$("btn-toggle-minimap")?.addEventListener("click", () => {
+  showMinimapOverlay = !showMinimapOverlay;
+  $("minimap-wrap")?.classList.toggle("hidden", !showMinimapOverlay);
+});
+
+for (const sel of [".hud-top-clean", ".top-banners", ".fab-dock", ".fab-menu", "#update-banner", ".sheet"]) {
   document.querySelectorAll(sel).forEach((el) => {
     el.addEventListener("beforexrselect", (e) => e.preventDefault());
   });
@@ -2595,6 +2683,11 @@ window.__LUMI__ = {
     updateHUD();
   },
   version: APP_VERSION,
+  openPawMenu: () => { closeFabMenus(); $("paw-menu")?.classList.remove("hidden"); $("btn-paw-fab")?.classList.add("open"); },
+  openMoreMenu: () => { closeFabMenus(); $("more-menu")?.classList.remove("hidden"); },
+  closeFabMenus,
+  setDevInfo: (on) => { showDevInfo = !!on; $("xr-diag")?.classList.toggle("hidden", !(showDevInfo && appMode === "xr")); },
+  setCameraOrbit: (yaw, pitch, dist) => { orbitYaw = yaw; orbitPitch = pitch; orbitDist = dist; },
   enterHouseXR,
   enterCameraAR,
   placeHomeBaseInFront,
